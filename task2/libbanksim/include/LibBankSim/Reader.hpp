@@ -1,0 +1,6 @@
+#ifndef __LIBBANKSIM_READER_HPP__
+#define __LIBBANKSIM_READER_HPP__
+
+
+
+#endif // __LIBBANKSIM_READER_HPP__

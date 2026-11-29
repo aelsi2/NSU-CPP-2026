@@ -15,19 +15,23 @@ enum class Currency {
 };
 
 enum class Period {
-  Day,
-  Month,
-  QuarterYear,
-  HalfYear,
-  Year,
+  Day = 1,
+  Month = 30,
+  QuarterYear = 90,
+  HalfYear = 180,
+  Year = 365,
 };
+
+inline Integer periodToDays(Period period) { return static_cast<Integer>(period); }
 
 class Account {
  public:
   enum class Type {
     /// Has an associated deposit entry. Closed manually when balance is nonnegative.
     Debit,
-    /// Has an associated deposit entry. Can't withdraw until the period expires. Closed automatically when balance is zero.
+    /// Has an associated deposit entry. Can't top up. Can't withdraw until the period expires. Closed automatically
+    /// when balance is
+    /// zero.
     Deposit,
     /// Has an associated credit entry. Closed manually when balance is equal to the credit amount.
     Credit,
@@ -39,7 +43,7 @@ class Account {
       : uid(0),
         type(Type::Debit),
         currency(Currency::RUB),
-        balanceLimit(0),
+        maxBalanceLimit(0),
         isValid(false),
         balance(0),
         minBalance{0, 0, 0, 0, 0} {}
@@ -49,9 +53,9 @@ class Account {
       : uid(uid),
         type(type),
         currency(currency),
-        balanceLimit(limit),
+        maxBalanceLimit(bankRound(limit)),
         isValid(true),
-        balance(initialBalance),
+        balance(bankRound(initialBalance)),
         minBalance{
             .day = initialBalance,
             .month = initialBalance,
@@ -60,20 +64,28 @@ class Account {
             .year = initialBalance,
         } {}
 
-  TransactionResult deposit(DateTime dateTime, Real amount);
-  TransactionResult withdraw(DateTime dateTime, Real amount);
-  TransactionResult transfer(DateTime dateTime, Account &to, Real amount);
+  TransactionResult topUp(DateTime dateTime, Money amount);
+  TransactionResult withdraw(DateTime dateTime, Money amount);
+  TransactionResult transfer(DateTime dateTime, Account &to, Money amount);
 
-  Real getCurrentBalance() const { return balance; }
-  Real getMinBalance(Period period) const;
+  bool borrow(DateTime dateTime, Account &to, Money &amount);
+  TransactionResult unborrow(DateTime dateTime, Account &from, Money &shortage);
+
+  Money getAvailableBalance() { return bankRound(balance - borrowed); }
+  Money getCurrentBalance() const { return balance; }
+  Money getBorrowedAmount() const { return borrowed; }
+
+  Money getMinBalance(Period period) const;
   void resetMinBalance(Period period);
 
+  bool getIsValid() const { return isValid; }
   bool hasAutoClose() const { return type == Type::Loan || type == Type::Deposit; }
+  void close() { isValid = false; }
 
-  const Integer uid;
-  const Type type;
-  const Currency currency;
-  const Real balanceLimit;
+  Integer uid;
+  Type type;
+  Currency currency;
+  Money maxBalanceLimit;
 
  private:
   void updateMinBalance();
@@ -87,6 +99,7 @@ class Account {
     Money halfYear;
     Money year;
   } minBalance;
+  Money borrowed;
 };
 
 class Deposit {
@@ -96,7 +109,19 @@ class Deposit {
     CurrentBalance,
   };
 
+  enum class ActivePeriod {
+    QuarterYear = 90,
+    HalfYear = 182,
+    Year = 365,
+    TwoYears = 730,
+  };
+
   Deposit() : uid(0), rate(0), payoutPeriod(Period::Day), payoutType(PayoutType::MinBalance), opened(0), activeFor(0) {}
+
+  Deposit(Integer uid, Date opened) : Deposit(uid, 0.0, Period::Day, PayoutType::MinBalance, opened) {}
+
+  Deposit(Integer uid, Real rate, Period payoutPeriod, PayoutType payoutType, Date opened)
+      : Deposit(uid, rate, payoutPeriod, payoutType, opened, std::numeric_limits<Integer>::max() - opened) {}
 
   Deposit(Integer uid, Real rate, Period payoutPeriod, PayoutType payoutType, Date opened, Integer activeFor)
       : uid(uid),
@@ -106,46 +131,61 @@ class Deposit {
         opened(opened),
         activeFor(activeFor) {}
 
-  TransactionResult payout(DateTime dateTime, Account &clientAccount, Account &bankAccount);
+  TransactionResult payout(DateTime dateTime, Account &clientAccount, Account &bankAccount, Money &shortage);
   bool canClose(Account &account) const { return account.getCurrentBalance() >= 0; }
 
-  const Integer uid;
-  const Real rate;
-  const Period payoutPeriod;
-  const PayoutType payoutType;
-  const Date opened;
-  const Integer activeFor;
+  Integer uid;
+  Real rate;
+  Period payoutPeriod;
+  PayoutType payoutType;
+  Date opened;
+  Integer activeFor;
 };
 
 class Credit {
  public:
   Credit() : uid(0), rate(0), amount(0), chargePeriod(Period::Day) {}
 
-  Credit(Integer uid, Real rate, Real amount, Period chargePeriod)
+  Credit(Integer uid, Real rate, Money amount, Period chargePeriod)
       : uid(uid), rate(rate), amount(amount), chargePeriod(chargePeriod) {}
 
   TransactionResult charge(DateTime dateTime, Account &clientAccount, Account &bankAccount);
   bool canClose(Account &account) const { return moneyEquals(amount, account.getCurrentBalance()); }
 
-  const Integer uid;
-  const Real rate;
-  const Real amount;
-  const Period chargePeriod;
+  Integer uid;
+  Real rate;
+  Money amount;
+  Period chargePeriod;
 };
 
 struct Client {
+  enum class GeneralType {
+    Individual,
+    LegalEntity,
+  };
+
   enum class Type {
     Individual,
     LegalEntity,
     VIPIndividual,
     VIPLegalEntity,
-    NotClient,
   };
 
-  const Integer uid;
+  bool isa(Type checkType) { return type == checkType; }
+  bool isa(GeneralType genType);
+  static Client::GeneralType toGeneral(Client::Type type);
+
+  Integer &getNumAccounts(Currency currency);
+
+  Integer uid;
   FixedString name;
   Type type;
-  Integer numAcoounts;
+  struct {
+    Integer rub = 0;
+    Integer yuan = 0;
+    Integer usd = 0;
+    Integer eur = 0;
+  } numAccounts;
 };
 
 struct EmployeeInfo {
@@ -162,25 +202,25 @@ struct EmployeeInfo {
 
 struct ClientDepositInfo {
   /// ID of the account.
-  const Integer uid;
+  Integer uid;
   /// ID of the deposit entry.
-  const Integer depositId;
+  Integer depositId;
   /// ID of the client.
-  const Integer clientId;
+  Integer clientId;
 };
 
 struct ClientCreditInfo {
   /// ID of the account.
-  const Integer uid;
+  Integer uid;
   /// ID of the credit entry.
-  const Integer creditId;
+  Integer creditId;
   /// ID of the client.
-  const Integer clientId;
+  Integer clientId;
 };
 
 struct BankAccount {
   /// ID of the account.
-  const Integer uid;
+  Integer uid;
 };
 
 struct ExchangeRate {

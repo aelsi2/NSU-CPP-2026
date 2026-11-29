@@ -2,9 +2,13 @@
 #include <LibBankSim/Model.hpp>
 
 #include "LibBankSim/Printer.hpp"
+
 using namespace bank;
 
 namespace {
+
+constexpr Real MaxBorrowPercentage = 0.8;
+
 static Real rateForPeriod(Real rate, Period period) {
   switch (period) {
     case Period::Day:
@@ -25,9 +29,9 @@ static Real rateForPeriod(Real rate, Period period) {
 
 namespace bank {
 
-TransactionResult Account::deposit(DateTime dateTime, Real amount) {
-  Real newBalance = bankRound(balance + amount);
-  if (newBalance > balanceLimit) {
+TransactionResult Account::topUp(DateTime dateTime, Money amount) {
+  Money newBalance = bankRound(balance + amount);
+  if (newBalance > maxBalanceLimit) {
     return TransactionResult::ToBalanceTooHigh;
   }
   balance = newBalance;
@@ -35,30 +39,63 @@ TransactionResult Account::deposit(DateTime dateTime, Real amount) {
   return TransactionResult::OK;
 }
 
-TransactionResult Account::withdraw(DateTime dateTime, Real amount) {
-  Real newBalance = bankRound(balance - amount);
-  if (newBalance < 0) {
+TransactionResult Account::withdraw(DateTime dateTime, Money amount) {
+  if (getAvailableBalance() < amount) {
     return TransactionResult::FromBalanceTooLow;
   }
-  balance = newBalance;
+  balance = bankRound(balance - amount);
   updateMinBalance();
   TransactionLog::printWithdraw(dateTime, uid, amount);
   return TransactionResult::OK;
 }
 
-TransactionResult Account::transfer(DateTime dateTime, Account &to, Real amount) {
-  Real newFromBalance = bankRound(balance - amount);
-  if (newFromBalance < 0) {
+TransactionResult Account::transfer(DateTime dateTime, Account &to, Money amount) {
+  if (getAvailableBalance() < amount) {
     return TransactionResult::FromBalanceTooLow;
   }
-  Real newToBalance = bankRound(balance + amount);
-  if (newToBalance > to.balanceLimit) {
+  Money newFromBalance = bankRound(balance - amount);
+  Money newToBalance = bankRound(to.balance + amount);
+  if (newToBalance > to.maxBalanceLimit) {
     return TransactionResult::ToBalanceTooHigh;
   }
   balance = newFromBalance;
   to.balance = newToBalance;
   updateMinBalance();
   TransactionLog::printTransfer(dateTime, uid, to.uid, amount);
+  return TransactionResult::OK;
+}
+
+bool Account::borrow(DateTime dateTime, Account &to, Money &amount) {
+  Money maxBorrow = bankRound(getAvailableBalance() * MaxBorrowPercentage);
+  if (amount <= maxBorrow) {
+    Money newToBalance = bankRound(to.balance + amount);
+    if (newToBalance > to.maxBalanceLimit) {
+      return false;
+    }
+    to.balance = newToBalance;
+    borrowed = bankRound(borrowed + amount);
+    TransactionLog::printTransfer(dateTime, uid, to.uid, amount);
+    amount = 0;
+    return true;
+  }
+  if (moneyEquals(maxBorrow, 0)) {
+    return false;
+  }
+  borrowed = maxBorrow;
+  to.balance = bankRound(to.balance + maxBorrow);
+  TransactionLog::printTransfer(dateTime, uid, to.uid, maxBorrow);
+  amount = bankRound(amount - maxBorrow);
+  return false;
+}
+
+TransactionResult Account::unborrow(DateTime dateTime, Account &from, Money &shortage) {
+  shortage = bankRound(borrowed - from.getAvailableBalance());
+  if (from.getAvailableBalance() < borrowed) {
+    return TransactionResult::FromBalanceTooLow;
+  }
+  from.balance = bankRound(balance - borrowed);
+  TransactionLog::printTransfer(dateTime, from.uid, uid, borrowed);
+  borrowed = 0;
   return TransactionResult::OK;
 }
 
@@ -80,7 +117,7 @@ void Account::updateMinBalance() {
   }
 }
 
-Real Account::getMinBalance(Period period) const {
+Money Account::getMinBalance(Period period) const {
   switch (period) {
     case Period::Day:
       return minBalance.day;
@@ -119,8 +156,8 @@ void Account::resetMinBalance(Period period) {
   }
 }
 
-TransactionResult Deposit::payout(DateTime dateTime, Account &clientAccount, Account &bankAccount) {
-  Real balance;
+TransactionResult Deposit::payout(DateTime dateTime, Account &clientAccount, Account &bankAccount, Money &shortage) {
+  Money balance;
   switch (payoutType) {
     case PayoutType::MinBalance:
       balance = clientAccount.getMinBalance(payoutPeriod);
@@ -130,7 +167,8 @@ TransactionResult Deposit::payout(DateTime dateTime, Account &clientAccount, Acc
       balance = clientAccount.getCurrentBalance();
       break;
   }
-  Real payoutAmount = balance * rateForPeriod(rate, payoutPeriod);
+  Money payoutAmount = balance * rateForPeriod(rate, payoutPeriod);
+  shortage = bankRound(payoutAmount - bankAccount.getAvailableBalance());
   if (payoutAmount < 0) {
     return TransactionResult::OK;
   }
@@ -138,11 +176,56 @@ TransactionResult Deposit::payout(DateTime dateTime, Account &clientAccount, Acc
 }
 
 TransactionResult Credit::charge(DateTime dateTime, Account &clientAccount, Account &bankAccount) {
-  Real chargeAmount = (amount - clientAccount.getCurrentBalance()) * rateForPeriod(rate, chargePeriod);
+  Money chargeAmount = (amount - clientAccount.getCurrentBalance()) * rateForPeriod(rate, chargePeriod);
   if (chargeAmount < 0) {
     return TransactionResult::OK;
   }
   return clientAccount.transfer(dateTime, bankAccount, chargeAmount);
+}
+
+bool Client::isa(Client::GeneralType genType) {
+  switch (type) {
+    case Type::Individual:
+      return genType == GeneralType::Individual;
+    case Type::LegalEntity:
+      return genType == GeneralType::LegalEntity;
+    case Type::VIPIndividual:
+      return genType == GeneralType::Individual;
+    case Type::VIPLegalEntity:
+      return genType == GeneralType::LegalEntity;
+    default:
+      return false;
+  }
+}
+
+Integer &Client::getNumAccounts(Currency currency) {
+  switch (currency) {
+    default:
+    case Currency::RUB:
+      return numAccounts.rub;
+    case Currency::YUAN:
+      return numAccounts.yuan;
+    case Currency::USD:
+      return numAccounts.usd;
+    case Currency::EUR:
+      return numAccounts.eur;
+  }
+}
+
+Client::GeneralType Client::toGeneral(Client::Type type) {
+  switch (type) {
+    case Client::Type::Individual:
+      return Client::GeneralType::Individual;
+    case Client::Type::LegalEntity:
+      return Client::GeneralType::LegalEntity;
+    case Client::Type::VIPIndividual:
+      return Client::GeneralType::Individual;
+    case Client::Type::VIPLegalEntity:
+      return Client::GeneralType::LegalEntity;
+    default:
+      break;
+  }
+  return Client::GeneralType::Individual;
 }
 
 }  // namespace bank

@@ -5,7 +5,8 @@ target_sources(
   PRIVATE
     src/Data.cpp
     src/Model.cpp
-    src/Database.cpp
+    src/AccountDatabase.cpp
+    src/Coeffs.cpp
     src/Printer.cpp
   PUBLIC
     FILE_SET HEADERS
@@ -13,7 +14,8 @@ target_sources(
     FILES
       include/LibBankSim/Data.hpp
       include/LibBankSim/Model.hpp
-      include/LibBankSim/Database.hpp
+      include/LibBankSim/AccountDatabase.hpp
+      include/LibBankSim/Coeffs.hpp
       include/LibBankSim/Printer.hpp
       include/LibBankSim/Reader.hpp
 )

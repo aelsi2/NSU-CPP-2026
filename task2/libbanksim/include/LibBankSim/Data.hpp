@@ -42,6 +42,8 @@ struct FixedString {
     }
     return false;
   }
+
+  bool operator==(const FixedString &other) { return valid() && other.valid() && std::strcmp(chars, other.chars) == 0; }
 };
 
 template <typename T>
@@ -49,15 +51,25 @@ concept HasUid = requires(T entry) {
   { entry.uid } -> std::convertible_to<const Integer>;
 };
 
-template <HasUid T, std::size_t Capacity = 100000>
-  requires std::is_trivially_copyable_v<T>
+template <typename T, std::size_t Capacity = 100000>
+  requires std::is_trivially_copy_assignable_v<T> && HasUid<T>
 class Table {
  public:
-  T *find(Integer uid) { return static_cast<T *>(std::bsearch(&uid, &entries, count, sizeof(T), &Table::compare)); }
-  std::size_t size() { return count; }
-  T &operator[](std::size_t index) { return entries[index]; }
+  T *find(Integer uid) {
+    sort();
+    return static_cast<T *>(std::bsearch(&uid, &entries, count, sizeof(T), &Table::compare));
+  }
+  std::size_t size() const { return count; }
+  T &operator[](std::size_t index) {
+    sort();
+    return entries[index];
+  }
 
   void insert(T value) {
+    if (!sorted) {
+      entries[count++] = value;
+      return;
+    }
     std::size_t bottom = 0;
     std::size_t top = count;
     while (top - bottom > 0) {
@@ -75,6 +87,7 @@ class Table {
     count++;
   }
   void remove(Integer uid) {
+    sort();
     T *entry = find(uid);
     if (entry) {
       std::size_t index = entry - &entries[0];
@@ -82,7 +95,26 @@ class Table {
       count--;
     }
   }
-  void clear() { count = 0; }
+  void clear() {
+    count = 0;
+    sorted = false;
+  }
+
+  Integer lastId() {
+    if (size() == 0) {
+      return 0;
+    }
+    sort();
+    return entries[size() - 1].uid;
+  }
+
+  void sort() {
+    if (sorted) {
+      return;
+    }
+    std::qsort(&entries, count, sizeof(T), &Table::compareEntries);
+    sorted = true;
+  }
 
  private:
   static int compare(const void *a, const void *b) {
@@ -97,13 +129,26 @@ class Table {
       return 0;
     }
   }
+  static int compareEntries(const void *a, const void *b) {
+    const auto &arg1 = *static_cast<const T *>(a);
+    const auto &arg2 = *static_cast<const T *>(b);
+
+    if (arg1.uid < arg2.uid) {
+      return -1;
+    } else if (arg1.uid > arg2.uid) {
+      return 1;
+    } else {
+      return 0;
+    }
+  }
 
   T entries[Capacity];
   std::size_t count = 0;
+  bool sorted = false;
 };
 
 template <typename T, std::size_t Capacity>
-  requires std::is_trivially_copyable_v<T>
+  requires std::is_trivially_copy_assignable_v<T>
 class FixedVector {
  public:
   std::size_t size() { return count; }

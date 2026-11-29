@@ -13,6 +13,7 @@ Money bank::bankRound(Money money) {
     sign = -1;
     money = -money;
   }
+  money = money * 1000.0;
 
   Integer intPart = static_cast<Integer>(std::floor(money));
   Money fracPart = money - intPart;
@@ -30,7 +31,7 @@ Money bank::bankRound(Money money) {
     result = intPart + 1;
   }
 
-  return sign * result;
+  return sign * result / 1000.0;
 }
 
 Integer bank::moneyInt(Money money) {

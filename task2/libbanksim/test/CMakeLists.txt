@@ -1,20 +1,20 @@
 find_package(GTest REQUIRED)
 
 add_executable(
-  LibBanksimTest
+  LibBankSimTest
   main.cpp
 )
-target_include_directories(LibBanksimTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(LibBankSimTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
-set_target_properties(LibBanksimTest PROPERTIES OUTPUT_NAME "libbanksim_test")
+set_target_properties(LibBankSimTest PROPERTIES OUTPUT_NAME "libbanksim_test")
 
 
 target_link_libraries(
-  LibBanksimTest
+  LibBankSimTest
   PRIVATE 
-    LibBanksim
+    LibBankSim
     GTest::gtest_main
 )
 
 include(GoogleTest)
-gtest_discover_tests(LibBanksimTest)
+gtest_discover_tests(LibBankSimTest)

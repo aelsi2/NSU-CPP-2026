@@ -152,18 +152,24 @@ Integer AccountDatabase::registerClient(const FixedString &name, Client::Type ty
   clients.insert(client);
   return uid;
 }
-
-bool AccountDatabase::checkOwnership(Integer clientId, Integer accountId) {
+  
+Integer AccountDatabase::getOwner(Integer accountId) {
   ClientDepositInfo *deposit = clientDeposits.find(accountId);
-  if (deposit && deposit->clientId == clientId) {
-    return true;
+  if (deposit) {
+    return deposit->clientId;
   }
   ClientCreditInfo *credit = clientCredits.find(accountId);
-  if (credit && credit->clientId == clientId) {
-    return true;
+  if (credit) {
+    return credit->clientId;
   }
-  return false;
+  return 0;
 }
+
+bool AccountDatabase::checkOwnership(Integer clientId, Integer accountId) {
+  return getOwner(accountId) == clientId;
+}
+
+bool AccountDatabase::checkAccountExists(Integer accountId) { return accounts.find(accountId); }
 
 OpenResult AccountDatabase::openAccount(DateTime dateTime, const AccountRequest &request, Integer &outAccountId,
                                         Money &outBalance) {
@@ -246,13 +252,13 @@ OpenResult AccountDatabase::openCreditCard(DateTime dateTime, const CreditCardRe
   Integer accountId = accounts.lastId() + 1;
   Money balance = bankRound(request.amount - lrInfo.accountOpenFee);
   if (balance < 0) {
-    return OpenResult::InvalidRequest;
+    return OpenResult::AmountTooSmall;
   }
 
   Account account(accountId, Account::Type::Credit, request.currency, 0);
   Account &bankAccount = findBankAccount(request.currency);
   if (bankAccount.transfer(dateTime, account, balance, transactionLog) != TransactionResult::OK) {
-    return OpenResult::InsufficientFunds;
+    return OpenResult::BankInsufficientFunds;
   }
 
   accounts.insert(account);
@@ -280,7 +286,7 @@ OpenResult AccountDatabase::openDeposit(DateTime dateTime, const DepositRequest 
     return OpenResult::TooManyAccounts;
   }
   if (bankRound(request.amount) <= 0) {
-    return OpenResult::InvalidRequest;
+    return OpenResult::AmountTooSmall;
   }
 
   Integer accountId = accounts.lastId() + 1;
@@ -313,17 +319,17 @@ OpenResult AccountDatabase::openLoan(DateTime dateTime, const LoanRequest &reque
   }
 
   if (bankRound(request.amount) > lrInfo.loanLimit) {
-    return OpenResult::InsufficientFunds;
+    return OpenResult::BankInsufficientFunds;
   }
 
   Money givenAmount = bankRound(request.amount * (1 - LoanFeePercentage));
   if (givenAmount <= 0) {
-    return OpenResult::InvalidRequest;
+    return OpenResult::AmountTooSmall;
   }
 
   Account &bankAccount = findBankAccount(request.currency);
   if (bankAccount.withdraw(dateTime, givenAmount, transactionLog) != TransactionResult::OK) {
-    return OpenResult::InsufficientFunds;
+    return OpenResult::BankInsufficientFunds;
   }
 
   Integer accountId = accounts.lastId() + 1;
@@ -385,7 +391,7 @@ CloseResult AccountDatabase::closeAccount(DateTime dateTime, Integer accountId, 
     return CloseResult::OK;
   }
 
-  return CloseResult::InvalidRequest;
+  return CloseResult::MustAutoClose;
 }
 
 TopUpResult AccountDatabase::topUp(DateTime dateTime, Integer accountId, Money amount, bool takeFee,
@@ -420,7 +426,7 @@ TopUpResult AccountDatabase::topUp(DateTime dateTime, Integer accountId, Money a
   Money fee = takeFee ? getTopUpFee(amount) : 0.0;
   Money topUpAmount = bankRound(toAmount - fee);
   if (topUpAmount < 0) {
-    return TopUpResult::AmountTooSmall;
+    return TopUpResult::CannotPayFee;
   }
 
   switch (toAccount.transfer(dateTime, *account, topUpAmount, transactionLog)) {
@@ -471,8 +477,11 @@ WithdrawResult AccountDatabase::withdraw(DateTime dateTime, Integer accountId, M
   Money fee = takeFee ? getWithdrawFee(convertedAmount, *account) : 0;
   Money chargeAmount = bankRound(convertedAmount + fee);
 
-  if (account->transfer(dateTime, accBankAccount, chargeAmount, transactionLog) != TransactionResult::OK) {
+  if (convertedAmount > account->getCurrentBalance()) {
     return WithdrawResult::InsufficientFunds;
+  }
+  if (account->transfer(dateTime, accBankAccount, chargeAmount, transactionLog) != TransactionResult::OK) {
+    return WithdrawResult::CannotPayFee;
   }
   switch (withdrawBankAccount.withdraw(dateTime, amount, transactionLog)) {
     default:
@@ -516,8 +525,11 @@ TransferResult AccountDatabase::transfer(DateTime dateTime, Integer from, Intege
   }
   Money topUpAmount = bankRound(amount * exchangeRate);
 
-  if (fromAccount->transfer(dateTime, fromBankAccount, chargeAmount, transactionLog) != TransactionResult::OK) {
+  if (amount > fromAccount->getCurrentBalance()) {
     return TransferResult::InsufficientFunds;
+  }
+  if (fromAccount->transfer(dateTime, fromBankAccount, chargeAmount, transactionLog) != TransactionResult::OK) {
+    return TransferResult::CannotPayFee;
   }
   switch (toBankAccount.transfer(dateTime, *toAccount, topUpAmount, transactionLog)) {
     case TransactionResult::FromBalanceTooLow:
@@ -543,11 +555,11 @@ ExchangeResult AccountDatabase::exchangeCurrency(DateTime dateTime, Money amount
   Account &toAccount = findBankAccount(to);
   Real rate = 0.0;
   if (!findExchangeRate(from, to, rate)) {
-    return ExchangeResult::InsufficientFunds;
+    return ExchangeResult::BankInsufficientFunds;
   }
   Money toAmount = bankRound(amount * rate);
   if (toAccount.withdraw(dateTime, toAmount, transactionLog) != TransactionResult::OK) {
-    return ExchangeResult::InsufficientFunds;
+    return ExchangeResult::BankInsufficientFunds;
   }
   fromAccount.topUp(dateTime, amount, transactionLog);
   outAmount = toAmount;

@@ -1,9 +1,9 @@
 #ifndef __LIBBANKSIM_ACCOUNTDATABASE_HPP__
 #define __LIBBANKSIM_ACCOUNTDATABASE_HPP__
 
-#include <LibBankSim/Model.hpp>
-
+#include "LibBankSim/Model.hpp"
 #include "LibBankSim/Data.hpp"
+
 namespace bank {
 
 struct AccountRequest {
@@ -51,11 +51,14 @@ enum class PeriodResult {
 
 enum class OpenResult {
   OK,
+  /// Request was invalid.
   InvalidRequest,
+  /// Credit card, loan or deposit amount too small.
+  AmountTooSmall,
   /// The client has too many accounts.
   TooManyAccounts,
   /// Bank doesn't have enough money to give credit.
-  InsufficientFunds,
+  BankInsufficientFunds,
 };
 
 enum class CloseResult {
@@ -63,7 +66,7 @@ enum class CloseResult {
   /// Account closed or does not exist.
   InvalidAccount,
   /// Tried to manually close a loan or a deposit.
-  InvalidRequest,
+  MustAutoClose,
   /// Credit card balance not equal to the max balance.
   CreditInAction,
   /// Debit card/account has a negative balance.
@@ -73,7 +76,7 @@ enum class CloseResult {
 enum class ExchangeResult {
   OK,
   /// Bank doesn't have enough money in the "to" currency to perform the exchange.
-  InsufficientFunds,
+  BankInsufficientFunds,
 };
 
 enum class TopUpResult {
@@ -84,10 +87,10 @@ enum class TopUpResult {
   InvalidLoanAmount,
   /// Money cannot be added to the account.
   InvalidOperation,
+  /// Too little money to add; fee is larger than the sum.
+  CannotPayFee,
   /// Bank doesn't have enough money to exchange currency.
   BankInsufficientFunds,
-  /// Too little money to add; fee is larger than the sum.
-  AmountTooSmall,
 };
 
 enum class WithdrawResult {
@@ -96,6 +99,8 @@ enum class WithdrawResult {
   InvalidAccount,
   /// Tried to withdraw more than available.
   InsufficientFunds,
+  /// Tried to withdraw more than available.
+  CannotPayFee,
   /// Money cannot be withdrawn from the account.
   InvalidOperation,
   /// Bank doesn't have enough money to exchange currency.
@@ -110,6 +115,8 @@ enum class TransferResult {
   InvalidLoanAmount,
   /// Tried to withdraw more than available.
   InsufficientFunds,
+  /// Tried to withdraw more than available.
+  CannotPayFee,
   /// Money cannot be withdrawn from the source account or added to the destination account.
   InvalidOperation,
   /// Bank doesn't have enough money to exchange currency.
@@ -130,7 +137,11 @@ class AccountDatabase {
   Integer registerClient(const FixedString &name, Client::Type type);
 
   /// Checks if the account is owned by the client.
+  Integer getOwner(Integer accountId);
+  /// Checks if the account is owned by the client.
   bool checkOwnership(Integer clientId, Integer accountId);
+  /// Checks if the account exists.
+  bool checkAccountExists(Integer accountId);
 
   /// Opens a new plain account for the client.
   OpenResult openAccount(DateTime dateTime, const AccountRequest &request, Integer &outAccountId, Money &outBalance);

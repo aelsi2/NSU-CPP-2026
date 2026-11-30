@@ -24,6 +24,27 @@ struct Time {
   std::uint8_t minute;
 
   bool valid() const { return hour < 24 && minute < 60; }
+
+  Time operator+(Time other) {
+    return {
+        .hour = static_cast<uint8_t>((hour + other.hour + (minute + other.minute) / 60)),
+        .minute = static_cast<std::uint8_t>((minute + other.minute) % 60),
+    };
+  }
+
+  int operator<=>(Time other) {
+    if (hour < other.hour) {
+      return -1;
+    } else if (hour > other.hour) {
+      return 1;
+    }
+    if (minute < other.minute) {
+      return -1;
+    } else if (minute > other.minute) {
+      return 1;
+    }
+    return 0;
+  }
 };
 
 struct DateTime {

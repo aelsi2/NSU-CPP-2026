@@ -2,13 +2,17 @@
 #define __LIBBANKSIM_PRINTER_HPP__
 
 #include "LibBankSim/Data.hpp"
+#include "LibBankSim/TransactionLog.hpp"
 
 namespace bank {
 
-struct TransactionLog {
-  static void printTransfer(DateTime dateTime, Integer from, Integer to, Money amount);
-  static void printWithdraw(DateTime dateTime, Integer from, Money amount);
-  static void printDeposit(DateTime dateTime, Integer to, Money amount);
+class StderrTransactionLog : public TransactionLog {
+ public:
+  void printTransfer(DateTime, Integer, Integer, Money) override;
+  void printWithdraw(DateTime, Integer, Money) override;
+  void printDeposit(DateTime, Integer, Money) override;
+
+  static StderrTransactionLog instance;
 };
 
 }  // namespace bank

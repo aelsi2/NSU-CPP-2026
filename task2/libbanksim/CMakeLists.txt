@@ -16,6 +16,7 @@ target_sources(
       include/LibBankSim/Model.hpp
       include/LibBankSim/AccountDatabase.hpp
       include/LibBankSim/Coeffs.hpp
+      include/LibBankSim/TransactionLog.hpp
       include/LibBankSim/Printer.hpp
       include/LibBankSim/Reader.hpp
 )

@@ -4,6 +4,7 @@
 #include <limits>
 
 #include "LibBankSim/Data.hpp"
+#include "LibBankSim/TransactionLog.hpp"
 
 namespace bank {
 
@@ -46,7 +47,9 @@ class Account {
         maxBalanceLimit(0),
         isValid(false),
         balance(0),
-        minBalance{0, 0, 0, 0, 0} {}
+        minBalance{0, 0, 0, 0, 0},
+        borrowed(0),
+        monthlyPayments(0) {}
 
   Account(Integer uid, Type type, Currency currency, Money initialBalance = 0.0,
           Money limit = std::numeric_limits<Money>::infinity())
@@ -62,14 +65,16 @@ class Account {
             .quarterYear = initialBalance,
             .halfYear = initialBalance,
             .year = initialBalance,
-        } {}
+        },
+        borrowed(0),
+        monthlyPayments(0) {}
 
-  TransactionResult topUp(DateTime dateTime, Money amount);
-  TransactionResult withdraw(DateTime dateTime, Money amount);
-  TransactionResult transfer(DateTime dateTime, Account &to, Money amount);
+  TransactionResult topUp(DateTime dateTime, Money amount, TransactionLog &transactionLog);
+  TransactionResult withdraw(DateTime dateTime, Money amount, TransactionLog &transactionLog);
+  TransactionResult transfer(DateTime dateTime, Account &to, Money amount, TransactionLog &transactionLog);
 
-  bool borrow(DateTime dateTime, Account &to, Money &amount);
-  TransactionResult unborrow(DateTime dateTime, Account &from, Money &shortage);
+  bool borrow(DateTime dateTime, Account &to, Money &amount, TransactionLog &transactionLog);
+  TransactionResult unborrow(DateTime dateTime, Account &from, Money &shortage, TransactionLog &transactionLog);
 
   Money getAvailableBalance() { return bankRound(balance - borrowed); }
   Money getCurrentBalance() const { return balance; }
@@ -77,9 +82,11 @@ class Account {
 
   Money getMinBalance(Period period) const;
   void resetMinBalance(Period period);
+  Money getMonthlyPayments() const { return monthlyPayments; }
+  void resetMonthlyPayments() { monthlyPayments = 0; }
+  void addMontlyPayment(Money amount) { monthlyPayments = bankRound(monthlyPayments + amount); }
 
   bool getIsValid() const { return isValid; }
-  bool hasAutoClose() const { return type == Type::Loan || type == Type::Deposit; }
   void close() { isValid = false; }
 
   Integer uid;
@@ -100,6 +107,7 @@ class Account {
     Money year;
   } minBalance;
   Money borrowed;
+  Money monthlyPayments;
 };
 
 class Deposit {
@@ -131,8 +139,9 @@ class Deposit {
         opened(opened),
         activeFor(activeFor) {}
 
-  TransactionResult payout(DateTime dateTime, Account &clientAccount, Account &bankAccount, Money &shortage);
-  bool canClose(Account &account) const { return account.getCurrentBalance() >= 0; }
+  TransactionResult payout(DateTime dateTime, Account &clientAccount, Account &bankAccount, Money &shortage,
+                           TransactionLog &transactionLog);
+  bool isActive(DateTime dateTime) { return dateTime.date <= opened + activeFor; }
 
   Integer uid;
   Real rate;
@@ -149,8 +158,8 @@ class Credit {
   Credit(Integer uid, Real rate, Money amount, Period chargePeriod)
       : uid(uid), rate(rate), amount(amount), chargePeriod(chargePeriod) {}
 
-  TransactionResult charge(DateTime dateTime, Account &clientAccount, Account &bankAccount);
-  bool canClose(Account &account) const { return moneyEquals(amount, account.getCurrentBalance()); }
+  TransactionResult charge(DateTime dateTime, Account &clientAccount, Account &bankAccount,
+                           TransactionLog &transactionLog);
 
   Integer uid;
   Real rate;
@@ -226,7 +235,7 @@ struct BankAccount {
 struct ExchangeRate {
   Currency from;
   Currency to;
-  Real fromToRatio;
+  Real toFromRation;
 };
 
 }  // namespace bank

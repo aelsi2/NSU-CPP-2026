@@ -8,14 +8,6 @@
 
 using namespace bank;
 
-namespace {
-
-constexpr Real LoanGivenPercentage = 0.999;
-constexpr Real CloseFeePercentage = 0.015;
-constexpr Money MinCloseFee = 10;
-
-}  // namespace
-
 PeriodResult AccountDatabase::beginNewPeriod(DateTime dateTime, Period period) {
   if (chargeCredits(dateTime, period, period == Period::QuarterYear) == PeriodResult::ClientDefault) {
     return PeriodResult::ClientDefault;
@@ -23,7 +15,7 @@ PeriodResult AccountDatabase::beginNewPeriod(DateTime dateTime, Period period) {
   if (payoutDeposits(dateTime, period) == PeriodResult::BankDefault) {
     return PeriodResult::BankDefault;
   }
-  resetMinima(period);
+  resetStats(period);
   return PeriodResult::OK;
 }
 
@@ -40,7 +32,7 @@ PeriodResult AccountDatabase::chargeCredits(DateTime dateTime, Period period, bo
     }
 
     Account &bankAccount = findBankAccount(clientAccount->currency);
-    if (credit->charge(dateTime, *clientAccount, bankAccount) == TransactionResult::FromBalanceTooLow &&
+    if (credit->charge(dateTime, *clientAccount, bankAccount, transactionLog) == TransactionResult::FromBalanceTooLow &&
         allowClientDefault) {
       return PeriodResult::ClientDefault;
     }
@@ -65,13 +57,15 @@ PeriodResult AccountDatabase::payoutDeposits(DateTime dateTime, Period period) {
 
     Account &bankAccount = findBankAccount(clientAccount->currency);
     Money shortage = 0.0;
-    while (clientAccount->unborrow(dateTime, bankAccount, shortage) == TransactionResult::FromBalanceTooLow) {
+    while (clientAccount->unborrow(dateTime, bankAccount, shortage, transactionLog) ==
+           TransactionResult::FromBalanceTooLow) {
       if (!tryBorrowDeposits(dateTime, period, bankAccount, shortage)) {
         return PeriodResult::BankDefault;
       }
     }
 
-    while (deposit->payout(dateTime, *clientAccount, bankAccount, shortage) == TransactionResult::FromBalanceTooLow) {
+    while (deposit->payout(dateTime, *clientAccount, bankAccount, shortage, transactionLog) ==
+           TransactionResult::FromBalanceTooLow) {
       if (!tryBorrowDeposits(dateTime, period, bankAccount, shortage)) {
         return PeriodResult::BankDefault;
       }
@@ -80,10 +74,13 @@ PeriodResult AccountDatabase::payoutDeposits(DateTime dateTime, Period period) {
   return PeriodResult::OK;
 }
 
-void AccountDatabase::resetMinima(Period period) {
+void AccountDatabase::resetStats(Period period) {
   for (std::size_t index = 0; index < accounts.size(); index++) {
     Account &account = accounts[index];
     account.resetMinBalance(period);
+    if (period == Period::Month) {
+      account.resetMonthlyPayments();
+    }
   }
 }
 
@@ -107,7 +104,7 @@ bool AccountDatabase::tryBorrowDeposits(DateTime dateTime, Period period, Accoun
     if (account->currency != to.currency) {
       continue;
     }
-    if (account->borrow(dateTime, to, amount)) {
+    if (account->borrow(dateTime, to, amount, transactionLog)) {
       return true;
     }
   }
@@ -188,7 +185,7 @@ OpenResult AccountDatabase::openAccount(DateTime dateTime, const AccountRequest 
 
   outBalance = -fee;
   Account &bankAccount = findBankAccount(request.currency);
-  bankAccount.topUp(dateTime, fee);
+  bankAccount.topUp(dateTime, fee, transactionLog);
 
   Integer depositId = deposits.lastId() + 1;
   Deposit deposit(depositId, dateTime.date);
@@ -221,7 +218,7 @@ OpenResult AccountDatabase::openDebitCard(DateTime dateTime, const DebitCardRequ
 
   outBalance = -fee;
   Account &bankAccount = findBankAccount(request.currency);
-  bankAccount.topUp(dateTime, fee);
+  bankAccount.topUp(dateTime, fee, transactionLog);
 
   const DebitCardInfoEntry &dcInfo = debitCardInfo(client->type, request.currency, request.payoutType);
   Integer depositId = deposits.lastId() + 1;
@@ -254,7 +251,7 @@ OpenResult AccountDatabase::openCreditCard(DateTime dateTime, const CreditCardRe
 
   Account account(accountId, Account::Type::Credit, request.currency, 0);
   Account &bankAccount = findBankAccount(request.currency);
-  if (bankAccount.transfer(dateTime, account, balance) != TransactionResult::OK) {
+  if (bankAccount.transfer(dateTime, account, balance, transactionLog) != TransactionResult::OK) {
     return OpenResult::InsufficientFunds;
   }
 
@@ -288,7 +285,7 @@ OpenResult AccountDatabase::openDeposit(DateTime dateTime, const DepositRequest 
 
   Integer accountId = accounts.lastId() + 1;
   Account account(accountId, Account::Type::Deposit, request.currency, 0);
-  account.topUp(dateTime, request.amount);
+  account.topUp(dateTime, request.amount, transactionLog);
   accounts.insert(account);
   outAccountId = accountId;
 
@@ -319,13 +316,13 @@ OpenResult AccountDatabase::openLoan(DateTime dateTime, const LoanRequest &reque
     return OpenResult::InsufficientFunds;
   }
 
-  Money givenAmount = bankRound(request.amount * LoanGivenPercentage);
+  Money givenAmount = bankRound(request.amount * (1 - LoanFeePercentage));
   if (givenAmount <= 0) {
     return OpenResult::InvalidRequest;
   }
 
   Account &bankAccount = findBankAccount(request.currency);
-  if (bankAccount.withdraw(dateTime, givenAmount) != TransactionResult::OK) {
+  if (bankAccount.withdraw(dateTime, givenAmount, transactionLog) != TransactionResult::OK) {
     return OpenResult::InsufficientFunds;
   }
 
@@ -360,7 +357,7 @@ CloseResult AccountDatabase::closeAccount(DateTime dateTime, Integer accountId, 
     assert(client && "Missing client for deposit");
 
     Money fee = std::max(bankRound(CloseFeePercentage * account->getCurrentBalance()), MinCloseFee);
-    if (account->transfer(dateTime, bankAccount, fee) != TransactionResult::OK) {
+    if (account->transfer(dateTime, bankAccount, fee, transactionLog) != TransactionResult::OK) {
       return CloseResult::NegativeBalance;
     }
 
@@ -377,7 +374,7 @@ CloseResult AccountDatabase::closeAccount(DateTime dateTime, Integer accountId, 
     Credit *credit = credits.find(creditInfo->creditId);
     assert(credit && "Missing credit for client credit info");
 
-    if (account->transfer(dateTime, bankAccount, credit->amount) != TransactionResult::OK) {
+    if (account->transfer(dateTime, bankAccount, credit->amount, transactionLog) != TransactionResult::OK) {
       return CloseResult::CreditInAction;
     }
 
@@ -391,14 +388,305 @@ CloseResult AccountDatabase::closeAccount(DateTime dateTime, Integer accountId, 
   return CloseResult::InvalidRequest;
 }
 
-TopUpResult AccountDatabase::topUp(DateTime dateTime, Integer accountId, Money amount, Money &outBalance) {}
+TopUpResult AccountDatabase::topUp(DateTime dateTime, Integer accountId, Money amount, bool takeFee,
+                                   Money &outBalance) {
+  Account *account = accounts.find(accountId);
+  if (!account || !account->getIsValid()) {
+    return TopUpResult::InvalidAccount;
+  }
+  return topUp(dateTime, accountId, amount, account->currency, takeFee, outBalance);
+}
 
-TopUpResult AccountDatabase::topUp(DateTime dateTime, Integer accountId, Money amount, Currency currency,
-                                   Money &outBalance) {}
+TopUpResult AccountDatabase::topUp(DateTime dateTime, Integer accountId, Money amount, Currency currency, bool takeFee,
+                                   Money &outBalance) {
+  Account *account = accounts.find(accountId);
+  if (!account || !account->getIsValid()) {
+    return TopUpResult::InvalidAccount;
+  }
+  if (!canTopUp(dateTime, *account)) {
+    return TopUpResult::InvalidOperation;
+  }
 
-WithdrawResult AccountDatabase::withdraw(DateTime dateTime, Integer accountId, Money amount, Money &outBalance) {}
+  Currency fromCurrency = currency;
+  Currency toCurrency = account->currency;
+  Account &fromAccount = findBankAccount(fromCurrency);
+  Account &toAccount = findBankAccount(toCurrency);
+
+  Real rate = 0.0;
+  if (!findExchangeRate(fromCurrency, toCurrency, rate)) {
+    return TopUpResult::BankInsufficientFunds;
+  }
+  Money toAmount = bankRound(amount * rate);
+  Money fee = takeFee ? getTopUpFee(amount) : 0.0;
+  Money topUpAmount = bankRound(toAmount - fee);
+  if (topUpAmount < 0) {
+    return TopUpResult::AmountTooSmall;
+  }
+
+  switch (toAccount.transfer(dateTime, *account, topUpAmount, transactionLog)) {
+    case TransactionResult::OK:
+      break;
+    case TransactionResult::FromBalanceTooLow:
+      return TopUpResult::BankInsufficientFunds;
+    case TransactionResult::ToBalanceTooHigh:
+      return TopUpResult::InvalidLoanAmount;
+  }
+  fromAccount.topUp(dateTime, amount, transactionLog);
+  outBalance = account->getCurrentBalance();
+  tryAutoClose(dateTime, *account);
+  return TopUpResult::OK;
+}
+
+WithdrawResult AccountDatabase::withdraw(DateTime dateTime, Integer accountId, Money amount, bool takeFee,
+                                         Money &outBalance) {
+  Account *account = accounts.find(accountId);
+  if (!account || !account->getIsValid()) {
+    return WithdrawResult::InvalidAccount;
+  }
+  return withdraw(dateTime, accountId, amount, account->currency, takeFee, outBalance);
+}
 
 WithdrawResult AccountDatabase::withdraw(DateTime dateTime, Integer accountId, Money amount, Currency currency,
-                                         Money &outBalance) {}
+                                         bool takeFee, Money &outBalance) {
+  Account *account = accounts.find(accountId);
+  if (!account || !account->getIsValid()) {
+    return WithdrawResult::InvalidAccount;
+  }
+  if (!canWithdraw(dateTime, *account)) {
+    return WithdrawResult::InvalidOperation;
+  }
 
-TransferResult AccountDatabase::transfer(DateTime dateTime, Integer from, Integer to, Money amount, bool takeFee) {}
+  Currency accCurrency = account->currency;
+  Currency withdrawCurrency = currency;
+  Account &accBankAccount = findBankAccount(accCurrency);
+  Account &withdrawBankAccount = findBankAccount(withdrawCurrency);
+
+  Real exchangeRate = 0.0;
+  if (!findExchangeRate(accCurrency, withdrawCurrency, exchangeRate)) {
+    return WithdrawResult::BankInsufficientFunds;
+  }
+  exchangeRate = 1 / exchangeRate;
+
+  Money convertedAmount = bankRound(amount * exchangeRate);
+  Money fee = takeFee ? getWithdrawFee(convertedAmount, *account) : 0;
+  Money chargeAmount = bankRound(convertedAmount + fee);
+
+  if (account->transfer(dateTime, accBankAccount, chargeAmount, transactionLog) != TransactionResult::OK) {
+    return WithdrawResult::InsufficientFunds;
+  }
+  switch (withdrawBankAccount.withdraw(dateTime, amount, transactionLog)) {
+    default:
+      break;
+    case TransactionResult::FromBalanceTooLow:
+      accBankAccount.transfer(dateTime, *account, chargeAmount, transactionLog);
+      return WithdrawResult::BankInsufficientFunds;
+  }
+
+  outBalance = account->getCurrentBalance();
+  tryAutoClose(dateTime, *account);
+  return WithdrawResult::OK;
+}
+
+TransferResult AccountDatabase::transfer(DateTime dateTime, Integer from, Integer to, Money amount, bool takeFee) {
+  Account *fromAccount = accounts.find(from);
+  Account *toAccount = accounts.find(to);
+  if (!fromAccount || !fromAccount->getIsValid()) {
+    return TransferResult::InvalidAccount;
+  }
+  if (!toAccount || !toAccount->getIsValid()) {
+    return TransferResult::InvalidAccount;
+  }
+  if (!canWithdraw(dateTime, *fromAccount)) {
+    return TransferResult::InvalidOperation;
+  }
+  if (!canTopUp(dateTime, *toAccount)) {
+    return TransferResult::InvalidOperation;
+  }
+
+  Currency fromCurrency = fromAccount->currency;
+  Currency toCurrency = toAccount->currency;
+  Account &fromBankAccount = findBankAccount(fromCurrency);
+  Account &toBankAccount = findBankAccount(toCurrency);
+
+  Money fee = takeFee ? getTransferFee(amount, *fromAccount) : 0.0;
+  Money chargeAmount = bankRound(amount + fee);
+  Real exchangeRate = 0.0;
+  if (!findExchangeRate(fromCurrency, toCurrency, exchangeRate)) {
+    return TransferResult::BankInsufficientFunds;
+  }
+  Money topUpAmount = bankRound(amount * exchangeRate);
+
+  if (fromAccount->transfer(dateTime, fromBankAccount, chargeAmount, transactionLog) != TransactionResult::OK) {
+    return TransferResult::InsufficientFunds;
+  }
+  switch (toBankAccount.transfer(dateTime, *toAccount, topUpAmount, transactionLog)) {
+    case TransactionResult::FromBalanceTooLow:
+      fromBankAccount.transfer(dateTime, *fromAccount, chargeAmount, transactionLog);
+      return TransferResult::BankInsufficientFunds;
+    case TransactionResult::ToBalanceTooHigh:
+      fromBankAccount.transfer(dateTime, *fromAccount, chargeAmount, transactionLog);
+      return TransferResult::InvalidLoanAmount;
+    default:
+      break;
+  }
+  if (takeFee) {
+    fromAccount->addMontlyPayment(amount);
+  }
+  tryAutoClose(dateTime, *fromAccount);
+  tryAutoClose(dateTime, *toAccount);
+  return TransferResult::OK;
+}
+
+ExchangeResult AccountDatabase::exchangeCurrency(DateTime dateTime, Money amount, Currency from, Currency to,
+                                                 Money &outAmount) {
+  Account &fromAccount = findBankAccount(from);
+  Account &toAccount = findBankAccount(to);
+  Real rate = 0.0;
+  if (!findExchangeRate(from, to, rate)) {
+    return ExchangeResult::InsufficientFunds;
+  }
+  Money toAmount = bankRound(amount * rate);
+  if (toAccount.withdraw(dateTime, toAmount, transactionLog) != TransactionResult::OK) {
+    return ExchangeResult::InsufficientFunds;
+  }
+  fromAccount.topUp(dateTime, amount, transactionLog);
+  outAmount = toAmount;
+  return ExchangeResult::OK;
+}
+
+bool AccountDatabase::findExchangeRate(Currency from, Currency to, Real &rate) {
+  if (from == to) {
+    return 1.0;
+  }
+  for (std::size_t index = 0; index < exchangeRates.size(); index++) {
+    const ExchangeRate &entry = exchangeRates[index];
+    if (entry.from == from && entry.to == to) {
+      rate = entry.toFromRation;
+      return true;
+    }
+  }
+  return false;
+}
+
+void AccountDatabase::tryAutoClose(DateTime dateTime, Account &account) {
+  if (!account.getIsValid()) {
+    return;
+  }
+  Client *client = nullptr;
+  switch (account.type) {
+    case Account::Type::Debit:
+    case Account::Type::Credit:
+      return;
+    case Account::Type::Deposit: {
+      if (account.getCurrentBalance() != 0) {
+        return;
+      }
+      ClientDepositInfo *depositInfo = clientDeposits.find(account.uid);
+      assert(depositInfo && "Missing client deposit info entry");
+      client = clients.find(depositInfo->clientId);
+    } break;
+    case Account::Type::Loan: {
+      ClientCreditInfo *creditInfo = clientCredits.find(account.uid);
+      assert(creditInfo && "Missing client credit info entry");
+      client = clients.find(creditInfo->clientId);
+      Credit *credit = credits.find(creditInfo->creditId);
+      assert(credit && "Missing credit for client credit info");
+
+      if (!moneyEquals(account.getCurrentBalance(), credit->amount)) {
+        return;
+      }
+
+      Account &bankAccount = findBankAccount(account.currency);
+      if (account.transfer(dateTime, bankAccount, credit->amount, transactionLog) != TransactionResult::OK) {
+        return;
+      }
+    } break;
+  }
+  assert(client && "Missing client for account");
+  client->getNumAccounts(account.currency) -= 1;
+  account.close();
+}
+
+Money AccountDatabase::getTopUpFee(Money amount) {
+  return std::max(bankRound(TopUpFeePercentage * amount), MinTopUpFee);
+}
+
+Money AccountDatabase::getTransferFee(Money amount, const Account &sourceAccount) {
+  Client *client = nullptr;
+  switch (sourceAccount.type) {
+    case Account::Type::Debit:
+    case Account::Type::Deposit: {
+      ClientDepositInfo *depositInfo = clientDeposits.find(sourceAccount.uid);
+      assert(depositInfo && "Missing client deposit info entry");
+      client = clients.find(depositInfo->clientId);
+    } break;
+    case Account::Type::Credit:
+    case Account::Type::Loan: {
+      ClientCreditInfo *creditInfo = clientCredits.find(sourceAccount.uid);
+      assert(creditInfo && "Missing client credit info entry");
+      client = clients.find(creditInfo->clientId);
+    } break;
+  }
+  if (!client) {
+    return 0;
+  }
+  switch (client->type) {
+    case Client::Type::VIPIndividual:
+    case Client::Type::VIPLegalEntity:
+      return 0.0;
+    default:
+      break;
+  }
+  Money remainingFree =
+      std::max(0.0, maxFreeMonthlyPayments(sourceAccount.currency) - sourceAccount.getMonthlyPayments());
+  if (amount <= remainingFree) {
+    return 0.0;
+  }
+  Money nonFree = bankRound(amount - remainingFree);
+  return bankRound(nonFree * TransferFeePercentage);
+}
+
+Money AccountDatabase::getWithdrawFee(Money amount, const Account &sourceAccount) {
+  switch (sourceAccount.type) {
+    case Account::Type::Deposit:
+      return 0.0;
+    case Account::Type::Debit:
+    case Account::Type::Credit:
+    case Account::Type::Loan:
+      break;
+  }
+  return std::max(bankRound(WithdrawFeePercentage * amount), MinWithdrawFee);
+}
+
+bool AccountDatabase::canTopUp(DateTime, Account &account) {
+  switch (account.type) {
+    case Account::Type::Debit:
+      return true;
+    case Account::Type::Deposit:
+      return false;
+    case Account::Type::Credit:
+    case Account::Type::Loan:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool AccountDatabase::canWithdraw(DateTime dateTime, Account &account) {
+  switch (account.type) {
+    case Account::Type::Debit:
+      return true;
+    case Account::Type::Deposit: {
+      ClientDepositInfo *depositInfo = clientDeposits.find(account.uid);
+      assert(depositInfo && "Missing client deposit info entry");
+      Deposit *deposit = deposits.find(depositInfo->depositId);
+      assert(deposit && "Missing deposit for client deposit info");
+      return !deposit->isActive(dateTime);
+    }
+    case Account::Type::Credit:
+    case Account::Type::Loan:
+      return true;
+    default:
+      return false;
+  }
+}

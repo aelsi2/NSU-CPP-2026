@@ -163,3 +163,17 @@ const DebitCardInfoEntry &bank::debitCardInfo(Client::Type clientType, Currency 
   }
   return DebitCardInfoTable[0];
 }
+
+Money bank::maxFreeMonthlyPayments(Currency currency) {
+  switch (currency) {
+    case Currency::RUB:
+      return 100000.0;
+    case Currency::YUAN:
+      return 10000.0;
+    case Currency::USD:
+      return 1000.0;
+    case Currency::EUR:
+      return 1000.0;
+  }
+  return 0.0;
+}

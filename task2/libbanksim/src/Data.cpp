@@ -4,6 +4,9 @@
 using namespace bank;
 
 Money bank::bankRound(Money money) {
+  if (std::isinf(money) || std::isnan(money)) {
+    return money;
+  }
   if (moneyEquals(money, 0)) {
     return 0;
   }
@@ -34,9 +37,7 @@ Money bank::bankRound(Money money) {
   return sign * result / 1000.0;
 }
 
-signed long long bank::moneyInt(Money money) {
-  return static_cast<signed long long>(std::floor(money));
-}
+signed long long bank::moneyInt(Money money) { return static_cast<signed long long>(std::trunc(money)); }
 
 unsigned int bank::moneyFrac(Money money) {
   if (money < 0) {

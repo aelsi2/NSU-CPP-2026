@@ -1,9 +1,10 @@
-#include <LibBankSim/Data.hpp>
-#include <LibBankSim/Model.hpp>
+#include "LibBankSim/Model.hpp"
 
-#include "LibBankSim/Printer.hpp"
+#include <cassert>
 
+#include "LibBankSim/Data.hpp"
 #include "LibBankSim/TransactionLog.hpp"
+
 using namespace bank;
 
 namespace {
@@ -41,7 +42,7 @@ TransactionResult Account::topUp(DateTime dateTime, Money amount, TransactionLog
 }
 
 TransactionResult Account::withdraw(DateTime dateTime, Money amount, TransactionLog &transactionLog) {
-  if (getAvailableBalance() < amount) {
+  if (balance < amount) {
     return TransactionResult::FromBalanceTooLow;
   }
   balance = bankRound(balance - amount);
@@ -51,7 +52,7 @@ TransactionResult Account::withdraw(DateTime dateTime, Money amount, Transaction
 }
 
 TransactionResult Account::transfer(DateTime dateTime, Account &to, Money amount, TransactionLog &transactionLog) {
-  if (getAvailableBalance() < amount) {
+  if (balance < amount) {
     return TransactionResult::FromBalanceTooLow;
   }
   Money newFromBalance = bankRound(balance - amount);
@@ -67,54 +68,64 @@ TransactionResult Account::transfer(DateTime dateTime, Account &to, Money amount
 }
 
 bool Account::borrow(DateTime dateTime, Account &to, Money &amount, TransactionLog &transactionLog) {
-  Money maxBorrow = bankRound(getAvailableBalance() * MaxBorrowPercentage);
-  if (amount <= maxBorrow) {
-    Money newToBalance = bankRound(to.balance + amount);
-    if (newToBalance > to.maxBalanceLimit) {
-      return false;
+  Money maxTotalBorrow = bankRound(getCurrentBalance() * MaxBorrowPercentage);
+  if (bankRound(amount + borrowed) <= maxTotalBorrow) {
+    switch (transfer(dateTime, to, amount, transactionLog)) {
+      case TransactionResult::OK:
+        break;
+      case TransactionResult::FromBalanceTooLow:
+      case TransactionResult::ToBalanceTooHigh:
+        assert(false && "Could not borrow due to wrong limits");
     }
-    to.balance = newToBalance;
     borrowed = bankRound(borrowed + amount);
-    transactionLog.printTransfer(dateTime, uid, to.uid, amount);
     amount = 0;
     return true;
   }
-  if (moneyEquals(maxBorrow, 0)) {
+  Money maxCurrentBorrow = bankRound(maxTotalBorrow - borrowed);
+  if (moneyEquals(maxCurrentBorrow, 0)) {
     return false;
   }
-  borrowed = maxBorrow;
-  to.balance = bankRound(to.balance + maxBorrow);
-  transactionLog.printTransfer(dateTime, uid, to.uid, maxBorrow);
-  amount = bankRound(amount - maxBorrow);
+  switch (transfer(dateTime, to, maxCurrentBorrow, transactionLog)) {
+    case TransactionResult::OK:
+      break;
+    case TransactionResult::FromBalanceTooLow:
+    case TransactionResult::ToBalanceTooHigh:
+      assert(false && "Could not borrow due to wrong limits");
+  }
+  borrowed = maxTotalBorrow;
+  amount = bankRound(amount - maxCurrentBorrow);
   return false;
 }
 
-TransactionResult Account::unborrow(DateTime dateTime, Account &from, Money &shortage, TransactionLog &transactionLog) {
+bool Account::unborrow(DateTime dateTime, Account &from, Money &shortage, TransactionLog &transactionLog) {
   shortage = bankRound(borrowed - from.getAvailableBalance());
-  if (from.getAvailableBalance() < borrowed) {
-    return TransactionResult::FromBalanceTooLow;
+  switch (from.transfer(dateTime, *this, borrowed, transactionLog)) {
+    case TransactionResult::OK:
+      break;
+    case TransactionResult::FromBalanceTooLow:
+      return false;
+    case TransactionResult::ToBalanceTooHigh:
+      assert(false && "Could not unborrow due to wrong limit");
   }
-  from.balance = bankRound(balance - borrowed);
-  transactionLog.printTransfer(dateTime, from.uid, uid, borrowed);
-  borrowed = 0;
-  return TransactionResult::OK;
+  borrowed = 0.0;
+  return true;
 }
 
 void Account::updateMinBalance() {
   if (balance < minBalance.day) {
-    minBalance.day = balance;
+    minBalance.day = getCurrentBalance();
   }
   if (balance < minBalance.month) {
-    minBalance.month = balance;
+    minBalance.month = getCurrentBalance();
   }
   if (balance < minBalance.quarterYear) {
-    minBalance.quarterYear = balance;
+    minBalance.quarterYear = getCurrentBalance();
   }
   if (balance < minBalance.halfYear) {
-    minBalance.halfYear = balance;
+    minBalance.halfYear = getCurrentBalance();
   }
   if (balance < minBalance.year) {
-    minBalance.year = balance;
+    minBalance.year = getCurrentBalance();
   }
 }
 
@@ -131,33 +142,34 @@ Money Account::getMinBalance(Period period) const {
     case Period::Year:
       return minBalance.year;
     default:
-      return balance;
+      return getCurrentBalance();
   }
 }
 
 void Account::resetMinBalance(Period period) {
   switch (period) {
     case Period::Day:
-      minBalance.day = balance;
+      minBalance.day = getCurrentBalance();
       break;
     case Period::Month:
-      minBalance.month = balance;
+      minBalance.month = getCurrentBalance();
       break;
     case Period::QuarterYear:
-      minBalance.quarterYear = balance;
+      minBalance.quarterYear = getCurrentBalance();
       break;
     case Period::HalfYear:
-      minBalance.halfYear = balance;
+      minBalance.halfYear = getCurrentBalance();
       break;
     case Period::Year:
-      minBalance.year = balance;
+      minBalance.year = getCurrentBalance();
       break;
     default:
       break;
   }
 }
 
-TransactionResult Deposit::payout(DateTime dateTime, Account &clientAccount, Account &bankAccount, Money &shortage, TransactionLog &transactionLog) {
+TransactionResult Deposit::payout(DateTime dateTime, Account &clientAccount, Account &bankAccount, Money &shortage,
+                                  TransactionLog &transactionLog) {
   Money balance;
   switch (payoutType) {
     case PayoutType::MinBalance:
@@ -176,7 +188,8 @@ TransactionResult Deposit::payout(DateTime dateTime, Account &clientAccount, Acc
   return bankAccount.transfer(dateTime, clientAccount, payoutAmount, transactionLog);
 }
 
-TransactionResult Credit::charge(DateTime dateTime, Account &clientAccount, Account &bankAccount, TransactionLog &transactionLog) {
+TransactionResult Credit::charge(DateTime dateTime, Account &clientAccount, Account &bankAccount,
+                                 TransactionLog &transactionLog) {
   Money chargeAmount = (amount - clientAccount.getCurrentBalance()) * rateForPeriod(rate, chargePeriod);
   if (chargeAmount < 0) {
     return TransactionResult::OK;
@@ -184,7 +197,7 @@ TransactionResult Credit::charge(DateTime dateTime, Account &clientAccount, Acco
   return clientAccount.transfer(dateTime, bankAccount, chargeAmount, transactionLog);
 }
 
-bool Client::isa(Client::GeneralType genType) {
+bool Client::isa(Client::GeneralType genType) const {
   switch (type) {
     case Type::Individual:
       return genType == GeneralType::Individual;
@@ -194,6 +207,19 @@ bool Client::isa(Client::GeneralType genType) {
       return genType == GeneralType::Individual;
     case Type::VIPLegalEntity:
       return genType == GeneralType::LegalEntity;
+    default:
+      return false;
+  }
+}
+
+bool Client::isVIP() const {
+  switch (type) {
+    case Type::Individual:
+    case Type::LegalEntity:
+      return false;
+    case Type::VIPIndividual:
+    case Type::VIPLegalEntity:
+      return true;
     default:
       return false;
   }

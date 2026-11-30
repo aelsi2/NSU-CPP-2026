@@ -2,6 +2,7 @@
 #define __LIBBANKSIM_DATA_HPP__
 
 #include <algorithm>
+#include <cassert>
 #include <concepts>
 #include <cstdint>
 #include <cstdlib>
@@ -78,7 +79,7 @@ concept HasUid = requires(T entry) {
 };
 
 template <typename T, std::size_t Capacity = 100000>
-  requires std::is_trivially_copy_assignable_v<T> && HasUid<T>
+  requires std::is_trivially_copy_assignable_v<T> && std::is_trivially_copyable_v<T> && HasUid<T>
 class Table {
  public:
   T *find(Integer uid) {
@@ -92,6 +93,7 @@ class Table {
   }
 
   void insert(T value) {
+    assert(count < Capacity && "Table overflow");
     if (!sorted) {
       entries[count++] = value;
       return;
@@ -191,6 +193,9 @@ class FixedVector {
   }
 
   FixedVector &operator=(const FixedVector &vector) {
+    if (*this == vector) {
+      return *this;
+    }
     clear();
     for (std::size_t index = 0; index < vector.count; index++) {
       new (&entries[index].value) T(vector.entries[index].value);
@@ -200,6 +205,9 @@ class FixedVector {
   }
 
   FixedVector &operator=(FixedVector &&vector) {
+    if (*this == vector) {
+      return *this;
+    }
     clear();
     for (std::size_t index = 0; index < vector.count; index++) {
       new (&entries[index].value) T(std::move(vector.entries[index].value));
@@ -223,6 +231,8 @@ class FixedVector {
   void pop_front() { remove(0); }
 
   void insert(std::size_t index, T &&value) {
+    assert(index <= count && "Invalid insert position");
+    assert(count < Capacity && "FixedVector overflow");
     for (std::size_t i = count; i > index; i--) {
       new (&entries[i].value) T(std::move(entries[i - 1].value));
       entries[i - 1].value.~T();
@@ -232,6 +242,8 @@ class FixedVector {
   }
 
   void insert(std::size_t index, const T &value) {
+    assert(index <= count && "Invalid insert position");
+    assert(count < Capacity && "FixedVector overflow");
     for (std::size_t i = count; i > index; i--) {
       new (&entries[i].value) T(std::move(entries[i - 1].value));
       entries[i - 1].value.~T();
@@ -241,6 +253,7 @@ class FixedVector {
   }
 
   void remove(std::size_t index) {
+    assert(index < count && "Invalid remove position");
     entries[index].value.~T();
     for (std::size_t i = index + 1; i < count; i++) {
       new (&entries[i - 1].value) T(std::move(entries[i].value));

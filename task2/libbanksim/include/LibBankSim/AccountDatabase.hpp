@@ -154,12 +154,14 @@ class AccountDatabase {
   FixedVector<ExchangeRate, 16> exchangeRates;
 
  private:
-  PeriodResult chargeCredits(DateTime dateTime, Period period, bool allowClientDefault = false);
-  PeriodResult payoutDeposits(DateTime dateTime, Period period);
+  bool chargeCredits(DateTime dateTime, Period period, bool allowClientDefault = false);
+  bool payoutDeposits(DateTime dateTime, Period period);
   void resetStats(Period period);
 
   /// Tries to borrow the specified amount of money from deposits and transfer it to the specified account.
-  bool tryBorrowDeposits(DateTime dateTime, Period period, Account &to, Money amount);
+  bool tryBorrowDeposits(DateTime dateTime, Account &to, Money amount);
+
+  bool tryUnborrowDeposits(DateTime dateTime);
 
   /// Finds the bank reserves account with the specified currency.
   Account &findBankAccount(Currency currency);

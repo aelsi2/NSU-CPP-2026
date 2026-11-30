@@ -9,17 +9,20 @@
 using namespace bank;
 
 PeriodResult AccountDatabase::beginNewPeriod(DateTime dateTime, Period period) {
-  if (chargeCredits(dateTime, period, period == Period::QuarterYear) == PeriodResult::ClientDefault) {
+  if (!chargeCredits(dateTime, period, period == Period::QuarterYear)) {
     return PeriodResult::ClientDefault;
   }
-  if (payoutDeposits(dateTime, period) == PeriodResult::BankDefault) {
+  if (!payoutDeposits(dateTime, period)) {
+    return PeriodResult::BankDefault;
+  }
+  if (!tryUnborrowDeposits(dateTime)) {
     return PeriodResult::BankDefault;
   }
   resetStats(period);
   return PeriodResult::OK;
 }
 
-PeriodResult AccountDatabase::chargeCredits(DateTime dateTime, Period period, bool allowClientDefault) {
+bool AccountDatabase::chargeCredits(DateTime dateTime, Period period, bool allowClientDefault) {
   for (std::size_t index = 0; index < clientCredits.size(); index++) {
     ClientCreditInfo &clientCredit = clientCredits[index];
     Account *clientAccount = accounts.find(clientCredit.uid);
@@ -32,15 +35,21 @@ PeriodResult AccountDatabase::chargeCredits(DateTime dateTime, Period period, bo
     }
 
     Account &bankAccount = findBankAccount(clientAccount->currency);
-    if (credit->charge(dateTime, *clientAccount, bankAccount, transactionLog) == TransactionResult::FromBalanceTooLow &&
-        allowClientDefault) {
-      return PeriodResult::ClientDefault;
+    switch (credit->charge(dateTime, *clientAccount, bankAccount, transactionLog)) {
+      case TransactionResult::OK:
+      case TransactionResult::FromBalanceTooLow:
+        if (allowClientDefault) {
+          return false;
+        }
+        break;
+      case TransactionResult::ToBalanceTooHigh:
+        assert(false && "Could not charge credit due to wrong limits");
     }
   }
-  return PeriodResult::OK;
+  return true;
 }
 
-PeriodResult AccountDatabase::payoutDeposits(DateTime dateTime, Period period) {
+bool AccountDatabase::payoutDeposits(DateTime dateTime, Period period) {
   for (std::size_t index = 0; index < clientDeposits.size(); index++) {
     ClientDepositInfo &clientDeposit = clientDeposits[index];
     Account *clientAccount = accounts.find(clientDeposit.uid);
@@ -51,27 +60,21 @@ PeriodResult AccountDatabase::payoutDeposits(DateTime dateTime, Period period) {
     if (!clientAccount->getIsValid() || deposit->payoutPeriod != period) {
       continue;
     }
-    if (clientAccount->type != Account::Type::Debit && dateTime.date > deposit->opened + deposit->activeFor) {
+
+    if (clientAccount->type == Account::Type::Deposit && !deposit->isActive(dateTime)) {
       continue;
     }
 
     Account &bankAccount = findBankAccount(clientAccount->currency);
     Money shortage = 0.0;
-    while (clientAccount->unborrow(dateTime, bankAccount, shortage, transactionLog) ==
-           TransactionResult::FromBalanceTooLow) {
-      if (!tryBorrowDeposits(dateTime, period, bankAccount, shortage)) {
-        return PeriodResult::BankDefault;
-      }
-    }
-
     while (deposit->payout(dateTime, *clientAccount, bankAccount, shortage, transactionLog) ==
            TransactionResult::FromBalanceTooLow) {
-      if (!tryBorrowDeposits(dateTime, period, bankAccount, shortage)) {
-        return PeriodResult::BankDefault;
+      if (!tryBorrowDeposits(dateTime, bankAccount, shortage)) {
+        return false;
       }
     }
   }
-  return PeriodResult::OK;
+  return true;
 }
 
 void AccountDatabase::resetStats(Period period) {
@@ -84,15 +87,13 @@ void AccountDatabase::resetStats(Period period) {
   }
 }
 
-bool AccountDatabase::tryBorrowDeposits(DateTime dateTime, Period period, Account &to, Money amount) {
-  if (period == Period::Year) {
-    return false;
-  }
+bool AccountDatabase::tryBorrowDeposits(DateTime dateTime, Account &to, Money amount) {
   for (std::size_t index = 0; index < deposits.size(); index++) {
     Deposit &deposit = deposits[index];
-    if (periodToDays(deposit.payoutPeriod) <= periodToDays(period)) {
+    if (!deposit.isActive(dateTime) || deposit.isExpiring(dateTime)) {
       continue;
     }
+
     Account *account = accounts.find(deposit.uid);
     assert(account && "Missing account for deposit");
     if (!account->getIsValid()) {
@@ -104,11 +105,39 @@ bool AccountDatabase::tryBorrowDeposits(DateTime dateTime, Period period, Accoun
     if (account->currency != to.currency) {
       continue;
     }
+
     if (account->borrow(dateTime, to, amount, transactionLog)) {
       return true;
     }
   }
   return false;
+}
+
+bool AccountDatabase::tryUnborrowDeposits(DateTime dateTime) {
+  for (std::size_t index = 0; index < deposits.size(); index++) {
+    Deposit &deposit = deposits[index];
+    if (!deposit.isExpiring(dateTime)) {
+      continue;
+    }
+
+    Account *account = accounts.find(deposit.uid);
+    assert(account && "Missing account for deposit");
+    if (!account->getIsValid()) {
+      continue;
+    }
+    if (account->type != Account::Type::Deposit) {
+      continue;
+    }
+
+    Account &bankAccount = findBankAccount(account->currency);
+    Money shortage = 0.0;
+    while (!account->unborrow(dateTime, bankAccount, shortage, transactionLog)) {
+      if (!tryBorrowDeposits(dateTime, bankAccount, shortage)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 Account &AccountDatabase::findBankAccount(Currency currency) {
@@ -240,8 +269,9 @@ OpenResult AccountDatabase::openDebitCard(DateTime dateTime, Integer clientId, c
   return OpenResult::OK;
 }
 
-OpenResult AccountDatabase::openCreditCard(DateTime dateTime, Integer clientId, const events::CreditCardRequest &request,
-                                           Integer &outAccountId, Money &outBalance) {
+OpenResult AccountDatabase::openCreditCard(DateTime dateTime, Integer clientId,
+                                           const events::CreditCardRequest &request, Integer &outAccountId,
+                                           Money &outBalance) {
   Client *client = clients.find(clientId);
   if (!client) {
     return OpenResult::InvalidRequest;
@@ -389,7 +419,7 @@ CloseResult AccountDatabase::closeAccount(DateTime dateTime, Integer accountId, 
     }
 
     client->getNumAccounts(account->currency) -= 1;
-    outMoney = 0;
+    outMoney = account->getCurrentBalance();
     account->close();
 
     return CloseResult::OK;
@@ -572,7 +602,8 @@ ExchangeResult AccountDatabase::exchangeCurrency(DateTime dateTime, Money amount
 
 bool AccountDatabase::findExchangeRate(Currency from, Currency to, Real &rate) {
   if (from == to) {
-    return 1.0;
+    rate = 1.0;
+    return true;
   }
   for (std::size_t index = 0; index < exchangeRates.size(); index++) {
     const ExchangeRate &entry = exchangeRates[index];
@@ -643,9 +674,7 @@ Money AccountDatabase::getTransferFee(Money amount, const Account &sourceAccount
       client = clients.find(creditInfo->clientId);
     } break;
   }
-  if (!client) {
-    return 0;
-  }
+  assert(client && "Missing account owner");
   switch (client->type) {
     case Client::Type::VIPIndividual:
     case Client::Type::VIPLegalEntity:
@@ -700,7 +729,6 @@ bool AccountDatabase::canWithdraw(DateTime dateTime, Account &account) {
       return !deposit->isActive(dateTime);
     }
     case Account::Type::Credit:
-    case Account::Type::Loan:
       return true;
     default:
       return false;

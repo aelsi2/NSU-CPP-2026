@@ -74,10 +74,10 @@ class Account {
   TransactionResult transfer(DateTime dateTime, Account &to, Money amount, TransactionLog &transactionLog);
 
   bool borrow(DateTime dateTime, Account &to, Money &amount, TransactionLog &transactionLog);
-  TransactionResult unborrow(DateTime dateTime, Account &from, Money &shortage, TransactionLog &transactionLog);
+  bool unborrow(DateTime dateTime, Account &from, Money &shortage, TransactionLog &transactionLog);
 
-  Money getAvailableBalance() { return bankRound(balance - borrowed); }
-  Money getCurrentBalance() const { return balance; }
+  Money getAvailableBalance() { return balance; }
+  Money getCurrentBalance() const { return bankRound(balance + borrowed); }
   Money getBorrowedAmount() const { return borrowed; }
 
   Money getMinBalance(Period period) const;
@@ -142,6 +142,7 @@ class Deposit {
   TransactionResult payout(DateTime dateTime, Account &clientAccount, Account &bankAccount, Money &shortage,
                            TransactionLog &transactionLog);
   bool isActive(DateTime dateTime) { return dateTime.date <= opened + activeFor; }
+  bool isExpiring(DateTime dateTime) { return dateTime.date == opened + activeFor; }
 
   Integer uid;
   Real rate;
@@ -180,8 +181,10 @@ struct Client {
     VIPLegalEntity,
   };
 
-  bool isa(Type checkType) { return type == checkType; }
-  bool isa(GeneralType genType);
+  bool isa(Type checkType) const { return type == checkType; }
+  bool isa(GeneralType genType) const;
+  bool isVIP() const;
+
   static Client::GeneralType toGeneral(Client::Type type);
   static bool isVIP(Client::Type type);
 

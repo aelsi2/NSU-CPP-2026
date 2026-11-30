@@ -34,18 +34,15 @@ Money bank::bankRound(Money money) {
   return sign * result / 1000.0;
 }
 
-Integer bank::moneyInt(Money money) {
-  if (money < 0) {
-    money = -money;
-  }
-  return static_cast<Integer>(std::floor(money));
+signed long long bank::moneyInt(Money money) {
+  return static_cast<signed long long>(std::floor(money));
 }
 
-Integer bank::moneyFrac(Money money) {
+unsigned int bank::moneyFrac(Money money) {
   if (money < 0) {
     money = -money;
   }
-  Integer intPart = moneyInt(money);
+  long long intPart = moneyInt(money);
   Money fracPart = money - intPart;
-  return static_cast<Integer>(std::floor(fracPart * 1000));
+  return static_cast<unsigned int>(std::floor(fracPart * 1000));
 }

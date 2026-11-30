@@ -7,7 +7,7 @@ using namespace bank;
 #define F_TIME "%u # %u:%u"
 #define F_UID "%llu"
 #define F_INT "%llu"
-#define F_MONEY "%llu.%03llu"
+#define F_MONEY "%lli.%03u"
 #define F_STR "%s"
 
 #define timeFormat(dateTime) (dateTime).date, (dateTime).time.hour, (dateTime).time.minute
@@ -109,7 +109,7 @@ void StdoutEventLog::onlineTransfer(DateTime dateTime, Integer fromId, Integer t
                toId);
 }
 
-void StdoutEventLog::acceptInbound(DateTime dateTime, Integer accountId) {
+void StdoutEventLog::onlineInbound(DateTime dateTime, Integer accountId) {
   std::fprintf(stdout, F_TIME " # Online Inbound Transfer Approved " F_UID "\n", timeFormat(dateTime), accountId);
 }
 
@@ -361,6 +361,28 @@ void StdoutEventLog::errOnlineTransfer(TransferResult result) {
       std::fprintf(stdout, "Invalid transfer.\n");
       break;
     case TransferResult::BankInsufficientFunds:
+      std::fprintf(stdout, "Incorrect online operation. Can't perform exchange\n");
+      break;
+    default:
+      break;
+  }
+}
+
+void StdoutEventLog::errOnlineInbound(TopUpResult result) {
+  switch (result) {
+    case TopUpResult::InvalidAccount:
+      std::fprintf(stdout, "Account closed.\n");
+      break;
+    case TopUpResult::InvalidLoanAmount:
+      std::fprintf(stdout, "Client error. Invalid loan payment amount.\n");
+      break;
+    case TopUpResult::CannotPayFee:
+      std::fprintf(stdout, "Incorrect online operation. Can't withdraw tariff.\n");
+      break;
+    case TopUpResult::InvalidOperation:
+      std::fprintf(stdout, "Invalid transfer.\n");
+      break;
+    case TopUpResult::BankInsufficientFunds:
       std::fprintf(stdout, "Incorrect online operation. Can't perform exchange\n");
       break;
     default:

@@ -122,26 +122,21 @@ Account &AccountDatabase::findBankAccount(Currency currency) {
   assert(false && "No bank account with specified currency");
 }
 
-bool AccountDatabase::getClientId(const FixedString &inName, Client::GeneralType inType, Integer &outClientId,
-                                  Client::Type &outType) {
+Client *AccountDatabase::getClient(const FixedString &name, Client::GeneralType type) {
   for (std::size_t index = 0; index < clients.size(); index++) {
     Client &client = clients[index];
-    if (Client::toGeneral(client.type) != inType) {
+    if (Client::toGeneral(client.type) != type) {
       continue;
     }
-    if (client.name != inName) {
+    if (client.name != name) {
       continue;
     }
-    outClientId = client.uid;
-    outType = client.type;
-    return true;
+    return &client;
   }
-  outClientId = 0;
-  outType = Client::Type::Individual;
-  return false;
+  return nullptr;
 }
 
-Integer AccountDatabase::registerClient(const FixedString &name, Client::Type type) {
+Client &AccountDatabase::registerClient(const FixedString &name, Client::Type type) {
   Integer uid = clients.lastId() + 1;
   Client client{
       .uid = uid,
@@ -150,9 +145,9 @@ Integer AccountDatabase::registerClient(const FixedString &name, Client::Type ty
       .numAccounts = {},
   };
   clients.insert(client);
-  return uid;
+  return *clients.find(uid);
 }
-  
+
 Integer AccountDatabase::getOwner(Integer accountId) {
   ClientDepositInfo *deposit = clientDeposits.find(accountId);
   if (deposit) {
@@ -165,15 +160,22 @@ Integer AccountDatabase::getOwner(Integer accountId) {
   return 0;
 }
 
-bool AccountDatabase::checkOwnership(Integer clientId, Integer accountId) {
-  return getOwner(accountId) == clientId;
-}
+bool AccountDatabase::checkOwnership(Integer clientId, Integer accountId) { return getOwner(accountId) == clientId; }
 
 bool AccountDatabase::checkAccountExists(Integer accountId) { return accounts.find(accountId); }
 
-OpenResult AccountDatabase::openAccount(DateTime dateTime, const AccountRequest &request, Integer &outAccountId,
-                                        Money &outBalance) {
-  Client *client = clients.find(request.clientId);
+bool AccountDatabase::getBalance(Integer accountId, Money &balance) {
+  Account *account = accounts.find(accountId);
+  if (account) {
+    balance = account->getCurrentBalance();
+    return true;
+  }
+  return false;
+}
+
+OpenResult AccountDatabase::openAccount(DateTime dateTime, Integer clientId, const events::AccountRequest &request,
+                                        Integer &outAccountId, Money &outBalance) {
+  Client *client = clients.find(clientId);
   if (!client) {
     return OpenResult::InvalidRequest;
   }
@@ -197,16 +199,16 @@ OpenResult AccountDatabase::openAccount(DateTime dateTime, const AccountRequest 
   Deposit deposit(depositId, dateTime.date);
   deposits.insert(deposit);
 
-  ClientDepositInfo cdi(accountId, depositId, request.clientId);
+  ClientDepositInfo cdi(accountId, depositId, clientId);
   clientDeposits.insert(cdi);
   client->getNumAccounts(request.currency) += 1;
 
   return OpenResult::OK;
 }
 
-OpenResult AccountDatabase::openDebitCard(DateTime dateTime, const DebitCardRequest &request, Integer &outAccountId,
-                                          Money &outBalance) {
-  Client *client = clients.find(request.clientId);
+OpenResult AccountDatabase::openDebitCard(DateTime dateTime, Integer clientId, const events::DebitCardRequest &request,
+                                          Integer &outAccountId, Money &outBalance) {
+  Client *client = clients.find(clientId);
   if (!client) {
     return OpenResult::InvalidRequest;
   }
@@ -231,16 +233,16 @@ OpenResult AccountDatabase::openDebitCard(DateTime dateTime, const DebitCardRequ
   Deposit deposit(depositId, dcInfo.rate, request.payoutPeriod, request.payoutType, dateTime.date);
   deposits.insert(deposit);
 
-  ClientDepositInfo cdPair(accountId, depositId, request.clientId);
+  ClientDepositInfo cdPair(accountId, depositId, clientId);
   clientDeposits.insert(cdPair);
   client->getNumAccounts(request.currency) += 1;
 
   return OpenResult::OK;
 }
 
-OpenResult AccountDatabase::openCreditCard(DateTime dateTime, const CreditCardRequest &request, Integer &outAccountId,
-                                           Money &outBalance) {
-  Client *client = clients.find(request.clientId);
+OpenResult AccountDatabase::openCreditCard(DateTime dateTime, Integer clientId, const events::CreditCardRequest &request,
+                                           Integer &outAccountId, Money &outBalance) {
+  Client *client = clients.find(clientId);
   if (!client) {
     return OpenResult::InvalidRequest;
   }
@@ -269,15 +271,16 @@ OpenResult AccountDatabase::openCreditCard(DateTime dateTime, const CreditCardRe
   Credit credit(creditId, lrInfo.creditCardRate, request.amount, request.chargePeriod);
   credits.insert(credit);
 
-  ClientCreditInfo ccPair(accountId, creditId, request.clientId);
+  ClientCreditInfo ccPair(accountId, creditId, clientId);
   clientCredits.insert(ccPair);
   client->getNumAccounts(request.currency) += 1;
 
   return OpenResult::OK;
 }
 
-OpenResult AccountDatabase::openDeposit(DateTime dateTime, const DepositRequest &request, Integer &outAccountId) {
-  Client *client = clients.find(request.clientId);
+OpenResult AccountDatabase::openDeposit(DateTime dateTime, Integer clientId, const events::DepositRequest &request,
+                                        Integer &outAccountId) {
+  Client *client = clients.find(clientId);
   if (!client) {
     return OpenResult::InvalidRequest;
   }
@@ -297,19 +300,20 @@ OpenResult AccountDatabase::openDeposit(DateTime dateTime, const DepositRequest 
 
   const DepositInfoEntry &dcInfo = depositInfo(client->type, request.currency, request.activePeriod);
   Integer depositId = deposits.lastId() + 1;
-  Deposit deposit(depositId, dcInfo.rate, request.payoutPeriod, request.payoutType, dateTime.date,
+  Deposit deposit(depositId, dcInfo.rate, request.payoutPeriod, Deposit::PayoutType::CurrentBalance, dateTime.date,
                   static_cast<Integer>(request.activePeriod));
   deposits.insert(deposit);
 
-  ClientDepositInfo cdPair(accountId, depositId, request.clientId);
+  ClientDepositInfo cdPair(accountId, depositId, clientId);
   clientDeposits.insert(cdPair);
   client->getNumAccounts(request.currency) += 1;
 
   return OpenResult::OK;
 }
 
-OpenResult AccountDatabase::openLoan(DateTime dateTime, const LoanRequest &request, Integer &outAccountId) {
-  Client *client = clients.find(request.clientId);
+OpenResult AccountDatabase::openLoan(DateTime dateTime, Integer clientId, const events::LoanRequest &request,
+                                     Integer &outAccountId) {
+  Client *client = clients.find(clientId);
   if (!client) {
     return OpenResult::InvalidRequest;
   }
@@ -341,7 +345,7 @@ OpenResult AccountDatabase::openLoan(DateTime dateTime, const LoanRequest &reque
   Credit credit(creditId, lrInfo.loanRate, request.amount, request.chargePeriod);
   credits.insert(credit);
 
-  ClientCreditInfo ccPair(accountId, creditId, request.clientId);
+  ClientCreditInfo ccPair(accountId, creditId, clientId);
   clientCredits.insert(ccPair);
   client->getNumAccounts(request.currency) += 1;
 

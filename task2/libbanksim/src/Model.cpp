@@ -17,7 +17,7 @@ static Real rateForPeriod(Real rate, Period period) {
     case Period::Month:
       return rate / 12.0;
     case Period::QuarterYear:
-      return rate / 3.0;
+      return rate / 4.0;
     case Period::HalfYear:
       return rate / 2.0;
     case Period::Year:
@@ -227,6 +227,19 @@ Client::GeneralType Client::toGeneral(Client::Type type) {
       break;
   }
   return Client::GeneralType::Individual;
+}
+
+bool Client::isVIP(Client::Type type) {
+  switch (type) {
+    case Client::Type::Individual:
+    case Client::Type::LegalEntity:
+      return false;
+    case Client::Type::VIPIndividual:
+    case Client::Type::VIPLegalEntity:
+      return true;
+    default:
+      return false;
+  }
 }
 
 }  // namespace bank

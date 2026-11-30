@@ -1,6 +1,7 @@
 #ifndef __LIBBANKSIM_DATA_HPP__
 #define __LIBBANKSIM_DATA_HPP__
 
+#include <algorithm>
 #include <concepts>
 #include <cstdint>
 #include <cstdlib>
@@ -20,36 +21,40 @@ typedef double Money;
 typedef unsigned int Date;
 
 struct Time {
-  std::uint8_t hour;
-  std::uint8_t minute;
+  int hour;
+  int minute;
 
-  bool valid() const { return hour < 24 && minute < 60; }
-
-  Time operator+(Time other) {
+  static Time minutes(std::uint8_t num) {
     return {
-        .hour = static_cast<uint8_t>((hour + other.hour + (minute + other.minute) / 60)),
-        .minute = static_cast<std::uint8_t>((minute + other.minute) % 60),
+        .hour = static_cast<std::uint8_t>(num / 60),
+        .minute = static_cast<std::uint8_t>(num % 60),
     };
   }
 
-  int operator<=>(Time other) {
-    if (hour < other.hour) {
-      return -1;
-    } else if (hour > other.hour) {
-      return 1;
-    }
-    if (minute < other.minute) {
-      return -1;
-    } else if (minute > other.minute) {
-      return 1;
-    }
-    return 0;
+  Time normalize() const {
+    return {
+        .hour = hour + minute / 60,
+        .minute = minute % 60,
+    };
   }
+
+  Time operator+(const Time &other) { return Time{hour + other.hour, minute + other.minute}.normalize(); }
+  auto operator<=>(const Time &other) const = default;
 };
 
 struct DateTime {
   Date date;
   Time time;
+
+  DateTime normalize() const {
+    return {
+        .date = date + time.normalize().hour / 24,
+        .time = {time.normalize().hour % 24, time.normalize().minute},
+    };
+  }
+
+  DateTime operator+(DateTime other) { return DateTime{date + other.date, time + other.time}.normalize(); }
+  auto operator<=>(const DateTime &other) const = default;
 };
 
 struct FixedString {
@@ -169,26 +174,96 @@ class Table {
 };
 
 template <typename T, std::size_t Capacity>
-  requires std::is_trivially_copy_assignable_v<T>
 class FixedVector {
  public:
-  std::size_t size() { return count; }
-  T &operator[](std::size_t index) { return entries[index]; }
+  FixedVector() : count(0) {}
 
-  void add(T value) { entries[count++] = value; }
-  void insert(std::size_t index, T value) {
-    std::memmove(&entries[index + 1], &entries[index], sizeof(T) * (count - index));
-    entries[index] = value;
+  FixedVector(const FixedVector &vector) : count(vector.count) {
+    for (std::size_t index = 0; index < vector.count; index++) {
+      new (&entries[index].value) T(vector.entries[index].value);
+    }
+  }
+
+  FixedVector(FixedVector &&vector) : count(vector.count) {
+    for (std::size_t index = 0; index < vector.count; index++) {
+      new (&entries[index].value) T(std::move(vector.entries[index].value));
+    }
+  }
+
+  FixedVector &operator=(const FixedVector &vector) {
+    clear();
+    for (std::size_t index = 0; index < vector.count; index++) {
+      new (&entries[index].value) T(vector.entries[index].value);
+    }
+    count = vector.count;
+    return *this;
+  }
+
+  FixedVector &operator=(FixedVector &&vector) {
+    clear();
+    for (std::size_t index = 0; index < vector.count; index++) {
+      new (&entries[index].value) T(std::move(vector.entries[index].value));
+    }
+    count = vector.count;
+    return *this;
+  }
+
+  ~FixedVector() { clear(); }
+
+  std::size_t size() const { return count; }
+
+  T &operator[](std::size_t index) { return entries[index].value; }
+  const T &operator[](std::size_t index) const { return entries[index].value; }
+
+  T &front() { return entries[0].value; }
+  const T &front() const { return entries[0].value; }
+
+  void push_back(T &&value) { insert(count, std::move(value)); }
+  void push_back(const T &value) { insert(count, value); }
+  void pop_front() { remove(0); }
+
+  void insert(std::size_t index, T &&value) {
+    for (std::size_t i = count; i > index; i--) {
+      new (&entries[i].value) T(std::move(entries[i - 1].value));
+      entries[i - 1].value.~T();
+    }
+    new (&entries[index].value) T(std::move(value));
     count++;
   }
+
+  void insert(std::size_t index, const T &value) {
+    for (std::size_t i = count; i > index; i--) {
+      new (&entries[i].value) T(std::move(entries[i - 1].value));
+      entries[i - 1].value.~T();
+    }
+    new (&entries[index].value) T(value);
+    count++;
+  }
+
   void remove(std::size_t index) {
-    std::memmove(&entries[index], &entries[index + 1], sizeof(T) * (count - index - 1));
+    entries[index].value.~T();
+    for (std::size_t i = index + 1; i < count; i++) {
+      new (&entries[i - 1].value) T(std::move(entries[i].value));
+      entries[i].value.~T();
+    }
     count--;
   }
-  void clear() { count = 0; }
+
+  void clear() {
+    for (std::size_t index = 0; index < count; index++) {
+      entries[index].value.~T();
+    }
+    count = 0;
+  }
 
  private:
-  T entries[Capacity];
+  union Slot {
+    T value;
+    Slot() {}
+    ~Slot() {}
+  };
+
+  Slot entries[Capacity];
   std::size_t count = 0;
 };
 
@@ -198,8 +273,8 @@ inline constexpr bool moneyEquals(Money left, Money right) {
 }
 
 Money bankRound(Money money);
-Integer moneyInt(Money money);
-Integer moneyFrac(Money money);
+signed long long moneyInt(Money money);
+unsigned int moneyFrac(Money money);
 
 }  // namespace bank
 

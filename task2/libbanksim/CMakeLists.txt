@@ -4,6 +4,7 @@ target_sources(
   LibBankSim
   PRIVATE
     src/AccountDatabase.cpp
+    src/Bank.cpp
     src/Coeffs.cpp
     src/Data.cpp
     src/Model.cpp
@@ -13,9 +14,11 @@ target_sources(
     BASE_DIRS include
     FILES
       include/LibBankSim/AccountDatabase.hpp
+      include/LibBankSim/Bank.hpp
       include/LibBankSim/Coeffs.hpp
       include/LibBankSim/Data.hpp
-      include/LibBankSim/EmployeeDatabase.hpp
+      include/LibBankSim/Bank.hpp
+      include/LibBankSim/Events.hpp
       include/LibBankSim/EventLog.hpp
       include/LibBankSim/Model.hpp
       include/LibBankSim/Printer.hpp

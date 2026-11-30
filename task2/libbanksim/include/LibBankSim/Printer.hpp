@@ -35,7 +35,7 @@ class StdoutEventLog : public EventLog {
   void onlineDebitPayment(DateTime dateTime, Integer accountId, Money balance) override;
   void onlineSelfTransfer(DateTime dateTime, Integer fromId, Integer toId) override;
   void onlineTransfer(DateTime dateTime, Integer fromId, Integer toId) override;
-  void acceptInbound(DateTime dateTime, Integer accountId) override;
+  void onlineInbound(DateTime dateTime, Integer accountId) override;
 
   void employeeStats(DateTime dateTime, EmployeeInfo::Type type, Integer index, Integer servicedClients) override;
 
@@ -71,6 +71,7 @@ class StdoutEventLog : public EventLog {
   void errOnlineAccessDenied() override;
   void errOnlinePayment(WithdrawResult result) override;
   void errOnlineTransfer(TransferResult result) override;
+  void errOnlineInbound(TopUpResult result) override;
 
   void clientDefaulted() override;
   void bankDefaulted() override;

@@ -1,45 +1,11 @@
 #ifndef __LIBBANKSIM_ACCOUNTDATABASE_HPP__
 #define __LIBBANKSIM_ACCOUNTDATABASE_HPP__
 
+#include "LibBankSim/Events.hpp"
 #include "LibBankSim/Model.hpp"
 #include "LibBankSim/Data.hpp"
 
 namespace bank {
-
-struct AccountRequest {
-  Integer clientId;
-  Currency currency;
-};
-
-struct CreditCardRequest {
-  Integer clientId;
-  Money amount;
-  Currency currency;
-  Period chargePeriod;
-};
-
-struct DebitCardRequest {
-  Integer clientId;
-  Currency currency;
-  Period payoutPeriod;
-  Deposit::PayoutType payoutType;
-};
-
-struct LoanRequest {
-  Integer clientId;
-  Currency currency;
-  Period chargePeriod;
-  Money amount;
-};
-
-struct DepositRequest {
-  Integer clientId;
-  Money amount;
-  Currency currency;
-  Period payoutPeriod;
-  Deposit::PayoutType payoutType;
-  Deposit::ActivePeriod activePeriod;
-};
 
 enum class PeriodResult {
   OK,
@@ -130,11 +96,10 @@ class AccountDatabase {
   /// Ends a bank period, charging credits and paying back deposits.
   PeriodResult beginNewPeriod(DateTime dateTime, Period period);
 
-  /// Gets client by name and type.
-  /// Return value of 0 means missing, actual IDs starting from 1.
-  bool getClientId(const FixedString &inName, Client::GeneralType inType, Integer &outClientId, Client::Type &outType);
+  /// Gets a client with the specified id and name. Returns nullptr if there is no client that matches.
+  Client *getClient(const FixedString &name, Client::GeneralType type);
   /// Registers a new client with the specified name and type.
-  Integer registerClient(const FixedString &name, Client::Type type);
+  Client &registerClient(const FixedString &name, Client::Type type);
 
   /// Checks if the account is owned by the client.
   Integer getOwner(Integer accountId);
@@ -142,19 +107,22 @@ class AccountDatabase {
   bool checkOwnership(Integer clientId, Integer accountId);
   /// Checks if the account exists.
   bool checkAccountExists(Integer accountId);
+  
+  /// Gets the balance of an account.
+  bool getBalance(Integer accountId, Money &balance);
 
   /// Opens a new plain account for the client.
-  OpenResult openAccount(DateTime dateTime, const AccountRequest &request, Integer &outAccountId, Money &outBalance);
+  OpenResult openAccount(DateTime dateTime, Integer clientId, const events::AccountRequest &request, Integer &outAccountId, Money &outBalance);
   /// Opens a new debit card for the client.
-  OpenResult openDebitCard(DateTime dateTime, const DebitCardRequest &request, Integer &outAccountId,
+  OpenResult openDebitCard(DateTime dateTime, Integer clientId, const events::DebitCardRequest &request, Integer &outAccountId,
                            Money &outBalance);
   /// Opens a new credit card for the client.
-  OpenResult openCreditCard(DateTime dateTime, const CreditCardRequest &request, Integer &outAccountId,
+  OpenResult openCreditCard(DateTime dateTime, Integer clientId, const events::CreditCardRequest &request, Integer &outAccountId,
                             Money &outBalance);
   /// Opens a new deposit for the client.
-  OpenResult openDeposit(DateTime dateTime, const DepositRequest &request, Integer &outAccountId);
+  OpenResult openDeposit(DateTime dateTime, Integer clientId, const events::DepositRequest &request, Integer &outAccountId);
   /// Opens a new loan for the client.
-  OpenResult openLoan(DateTime dateTime, const LoanRequest &request, Integer &outAccountId);
+  OpenResult openLoan(DateTime dateTime, Integer clientId, const events::LoanRequest &request, Integer &outAccountId);
 
   /// Closes an account, marking it closed, and removes the associated entries in the other tables.
   CloseResult closeAccount(DateTime dateTime, Integer accountId, Money &outMoney);

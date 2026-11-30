@@ -183,6 +183,7 @@ struct Client {
   bool isa(Type checkType) { return type == checkType; }
   bool isa(GeneralType genType);
   static Client::GeneralType toGeneral(Client::Type type);
+  static bool isVIP(Client::Type type);
 
   Integer &getNumAccounts(Currency currency);
 

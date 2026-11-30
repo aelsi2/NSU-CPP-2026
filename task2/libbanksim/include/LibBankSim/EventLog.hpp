@@ -27,7 +27,7 @@ class EventLog {
   virtual void onlineDebitPayment(DateTime dateTime, Integer accountId, Money balance) = 0;
   virtual void onlineSelfTransfer(DateTime dateTime, Integer fromId, Integer toId) = 0;
   virtual void onlineTransfer(DateTime dateTime, Integer fromId, Integer toId) = 0;
-  virtual void acceptInbound(DateTime dateTime, Integer accountId) = 0;
+  virtual void onlineInbound(DateTime dateTime, Integer accountId) = 0;
 
   virtual void employeeStats(DateTime dateTime, EmployeeInfo::Type type, Integer index, Integer servicedClients) = 0;
 
@@ -63,6 +63,7 @@ class EventLog {
   virtual void errOnlineAccessDenied() = 0;
   virtual void errOnlinePayment(WithdrawResult result) = 0;
   virtual void errOnlineTransfer(TransferResult result) = 0;
+  virtual void errOnlineInbound(TopUpResult result) = 0;
 
   virtual void clientDefaulted() = 0;
   virtual void bankDefaulted() = 0;

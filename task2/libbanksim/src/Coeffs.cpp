@@ -154,7 +154,8 @@ const DepositInfoEntry &bank::depositInfo(Client::Type clientType, Currency curr
   return DepositInfoTable[0];
 }
 
-const DebitCardInfoEntry &bank::debitCardInfo(Client::Type clientType, Currency currency, Deposit::PayoutType payoutType) {
+const DebitCardInfoEntry &bank::debitCardInfo(Client::Type clientType, Currency currency,
+                                              Deposit::PayoutType payoutType) {
   for (std::size_t index = 0; index < DebitCardInfoTableSize; index++) {
     const auto &entry = DebitCardInfoTable[index];
     if (entry.clientType == clientType && entry.currency == currency && entry.payoutType == payoutType) {
@@ -176,4 +177,155 @@ Money bank::maxFreeMonthlyPayments(Currency currency) {
       return 1000.0;
   }
   return 0.0;
+}
+
+void EmployeeTimeInfo::visit(events::CheckBalance &) {
+  if (!clientType) {
+    return;
+  }
+  if (Client::isVIP(clientType.value())) {
+    employeeType = EmployeeInfo::Type::VipClientManager;
+  } else {
+    employeeType = EmployeeInfo::Type::ClientManager;
+  }
+  serviceTime = Time::minutes(5);
+}
+
+void EmployeeTimeInfo::visit(events::AccountRequest &) {
+  if (clientType && Client::isVIP(clientType.value())) {
+    employeeType = EmployeeInfo::Type::VipClientManager;
+  } else {
+    employeeType = EmployeeInfo::Type::ClientManager;
+  }
+  serviceTime = Time::minutes(10);
+}
+
+void EmployeeTimeInfo::visit(events::CloseAccount &) {
+  if (!clientType) {
+    return;
+  }
+  if (clientType && Client::isVIP(clientType.value())) {
+    employeeType = EmployeeInfo::Type::VipClientManager;
+  } else {
+    employeeType = EmployeeInfo::Type::ClientManager;
+  }
+  serviceTime = Time::minutes(25);
+}
+
+void EmployeeTimeInfo::visit(events::WithdrawFunds &) {
+  if (!clientType) {
+    return;
+  }
+  employeeType = EmployeeInfo::Type::CashDesk;
+  serviceTime = Time::minutes(10);
+}
+
+void EmployeeTimeInfo::visit(events::TopUpFunds &) {
+  if (!clientType) {
+    return;
+  }
+  employeeType = EmployeeInfo::Type::CashDesk;
+  serviceTime = Time::minutes(5);
+}
+
+void EmployeeTimeInfo::visit(events::LoanRequest &) {
+  if (!clientType) {
+    return;
+  }
+  employeeType = EmployeeInfo::Type::CashDesk;
+  serviceTime = Time::minutes(45);
+}
+
+void EmployeeTimeInfo::visit(events::CreditCardRequest &) {
+  if (!clientType) {
+    return;
+  }
+  switch (clientType.value()) {
+    case Client::Type::Individual:
+      employeeType = EmployeeInfo::Type::ClientManager;
+      break;
+    case Client::Type::VIPIndividual:
+      employeeType = EmployeeInfo::Type::VipClientManager;
+      break;
+    case Client::Type::VIPLegalEntity:
+      employeeType = EmployeeInfo::Type::VipClientManager;
+      break;
+    case Client::Type::LegalEntity:
+      return;
+  }
+  serviceTime = Time::minutes(10);
+}
+
+void EmployeeTimeInfo::visit(events::CreditCardReceive &) {
+  if (!clientType) {
+    return;
+  }
+  switch (clientType.value()) {
+    case Client::Type::Individual:
+      employeeType = EmployeeInfo::Type::ClientManager;
+      break;
+    case Client::Type::VIPIndividual:
+      employeeType = EmployeeInfo::Type::VipClientManager;
+      break;
+    case Client::Type::VIPLegalEntity:
+      employeeType = EmployeeInfo::Type::VipClientManager;
+      break;
+    case Client::Type::LegalEntity:
+      return;
+  }
+  serviceTime = Time::minutes(5);
+}
+
+void EmployeeTimeInfo::visit(events::DepositRequest &) {
+  if (!clientType) {
+    return;
+  }
+  switch (clientType.value()) {
+    case Client::Type::Individual:
+      employeeType = EmployeeInfo::Type::ClientManager;
+      break;
+    case Client::Type::VIPIndividual:
+      employeeType = EmployeeInfo::Type::VipClientManager;
+      break;
+    case Client::Type::VIPLegalEntity:
+      employeeType = EmployeeInfo::Type::VipClientManager;
+      break;
+    case Client::Type::LegalEntity:
+      return;
+  }
+  serviceTime = Time::minutes(20);
+}
+
+void EmployeeTimeInfo::visit(events::DebitCardRequest &) {
+  if (clientType && Client::isVIP(clientType.value())) {
+    employeeType = EmployeeInfo::Type::VipClientManager;
+  } else {
+    employeeType = EmployeeInfo::Type::ClientManager;
+  }
+  serviceTime = Time::minutes(10);
+}
+
+void EmployeeTimeInfo::visit(events::DebitCardReceive &) {
+  if (clientType && Client::isVIP(clientType.value())) {
+    employeeType = EmployeeInfo::Type::VipClientManager;
+  } else {
+    employeeType = EmployeeInfo::Type::ClientManager;
+  }
+  serviceTime = Time::minutes(5);
+}
+
+void EmployeeTimeInfo::visit(events::CurrencyExchange &) {
+  if (!clientType) {
+    return;
+  }
+  switch (clientType.value()) {
+    case Client::Type::Individual:
+    case Client::Type::VIPIndividual:
+    case Client::Type::VIPLegalEntity:
+      employeeType = EmployeeInfo::Type::CashDesk;
+      break;
+    case Client::Type::LegalEntity:
+      return;
+  }
+  serviceTime = Time::minutes(10);
 }

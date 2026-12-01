@@ -1,6 +1,7 @@
 #ifndef __LIBBANKSIM_ACCOUNTDATABASE_HPP__
 #define __LIBBANKSIM_ACCOUNTDATABASE_HPP__
 
+#include <optional>
 #include "LibBankSim/Events.hpp"
 #include "LibBankSim/Model.hpp"
 #include "LibBankSim/Data.hpp"
@@ -102,11 +103,12 @@ class AccountDatabase {
   Client &registerClient(const FixedString &name, Client::Type type);
 
   /// Checks if the account is owned by the client.
-  Integer getOwner(Integer accountId);
+  std::optional<Integer> getOwner(Integer accountId);
   /// Checks if the account is owned by the client.
   bool checkOwnership(Integer clientId, Integer accountId);
-  /// Checks if the account exists.
-  bool checkAccountExists(Integer accountId);
+
+  /// Gets an account by id. Returns nullptr if there is no account with the uid.
+  const Account *getAccount(Integer accountId);
   
   /// Gets the balance of an account.
   bool getBalance(Integer accountId, Money &balance);
@@ -154,7 +156,7 @@ class AccountDatabase {
   FixedVector<ExchangeRate, 16> exchangeRates;
 
  private:
-  bool chargeCredits(DateTime dateTime, Period period, bool allowClientDefault = false);
+  bool chargeCredits(DateTime dateTime, Period period);
   bool payoutDeposits(DateTime dateTime, Period period);
   void resetStats(Period period);
 

@@ -153,6 +153,8 @@ void StdoutEventLog::errServiceNotAvailable() { std::fprintf(stdout, "Service no
 
 void StdoutEventLog::errAccountDoesNotExist() { std::fprintf(stdout, "Client error. Unknown account.\n"); }
 
+void StdoutEventLog::errAccountIsClosed() { std::fprintf(stdout, "Account is closed.\n"); }
+
 void StdoutEventLog::errAccessDenied() { std::fprintf(stdout, "Client error. Access denied.\n"); }
 
 void StdoutEventLog::errOpenAccount(OpenResult result) {

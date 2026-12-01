@@ -186,6 +186,7 @@ struct Client {
   bool isVIP() const;
 
   static Client::GeneralType toGeneral(Client::Type type);
+  static Client::Type fromGeneral(Client::GeneralType type);
   static bool isVIP(Client::Type type);
 
   Integer &getNumAccounts(Currency currency);

@@ -10,7 +10,6 @@ namespace bank {
 
 namespace events {
 
-struct EndOfEvents;
 struct StartOfDay;
 struct EndOfPeriod;
 struct TelephoneCall;
@@ -36,7 +35,6 @@ struct DebitCardReceive;
 struct CurrencyExchange;
 
 struct BankEventVisitor {
-  virtual void visit(EndOfEvents &event) = 0;
   virtual void visit(StartOfDay &event) = 0;
   virtual void visit(EndOfPeriod &event) = 0;
   virtual void visit(TelephoneCall &event) = 0;
@@ -66,24 +64,27 @@ struct ClientServiceVisitor {
 struct BankEvent {
   DateTime dateTime;
 
+  virtual ~BankEvent() = default;
   virtual void accept(BankEventVisitor &visitor) = 0;
 };
 
-struct EndOfEvents : public BankEvent {
-  void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
-};
-
 struct StartOfDay : public BankEvent {
+  StartOfDay() {}
+
   void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
 };
 
 struct EndOfPeriod : public BankEvent {
+  EndOfPeriod(Period period) : period(period) {}
+
   void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
 
   Period period;
 };
 
 struct TelephoneCall : public BankEvent {
+  TelephoneCall(FixedString name, Integer accountId) : name(name), accountId(accountId) {}
+
   void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
 
   FixedString name;
@@ -91,6 +92,9 @@ struct TelephoneCall : public BankEvent {
 };
 
 struct CreditCardPayment : public BankEvent {
+  CreditCardPayment(Integer accountId, Money amount, Currency currency)
+      : accountId(accountId), amount(amount), currency(currency) {}
+
   void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
 
   Integer accountId;
@@ -99,6 +103,9 @@ struct CreditCardPayment : public BankEvent {
 };
 
 struct DebitCardPayment : public BankEvent {
+  DebitCardPayment(Integer accountId, Money amount, Currency currency)
+      : accountId(accountId), amount(amount), currency(currency) {}
+
   void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
 
   Integer accountId;
@@ -107,6 +114,8 @@ struct DebitCardPayment : public BankEvent {
 };
 
 struct OnlineTransfer : public BankEvent {
+  OnlineTransfer(Integer fromId, Integer toId, Money amount) : fromId(fromId), toId(toId), amount(amount) {}
+
   void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
 
   Integer fromId;
@@ -115,6 +124,8 @@ struct OnlineTransfer : public BankEvent {
 };
 
 struct OnlineSelfTransfer : public BankEvent {
+  OnlineSelfTransfer(Integer fromId, Integer toId, Money amount) : fromId(fromId), toId(toId), amount(amount) {}
+
   void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
 
   Integer fromId;
@@ -123,6 +134,9 @@ struct OnlineSelfTransfer : public BankEvent {
 };
 
 struct InboundPayment : public BankEvent {
+  InboundPayment(Integer accountId, Money amount, Currency currency)
+      : accountId(accountId), amount(amount), currency(currency) {}
+
   void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
 
   Integer accountId;
@@ -131,6 +145,8 @@ struct InboundPayment : public BankEvent {
 };
 
 struct ClientAppointment : public BankEvent {
+  ClientAppointment(FixedString name, Client::GeneralType type) : name(name), type(type) {}
+
   void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
 
   FixedString name;
@@ -140,27 +156,36 @@ struct ClientAppointment : public BankEvent {
 
 struct ClientService {
   virtual void accept(ClientServiceVisitor &visitor) = 0;
+  bool operator==(const ClientService &) const = default;
 };
 
 struct CheckBalance : public ClientService {
+  CheckBalance(Integer accountId) : accountId(accountId) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Integer accountId;
 };
 
 struct AccountRequest : public ClientService {
+  AccountRequest(Currency currency) : currency(currency) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Currency currency;
 };
 
 struct CloseAccount : public ClientService {
+  CloseAccount(Integer accountId) : accountId(accountId) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Integer accountId;
 };
 
 struct WithdrawFunds : public ClientService {
+  WithdrawFunds(Integer accountId, Money amount) : accountId(accountId), amount(amount) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Integer accountId;
@@ -168,6 +193,8 @@ struct WithdrawFunds : public ClientService {
 };
 
 struct TopUpFunds : public ClientService {
+  TopUpFunds(Integer accountId, Money amount) : accountId(accountId), amount(amount) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Integer accountId;
@@ -175,6 +202,9 @@ struct TopUpFunds : public ClientService {
 };
 
 struct LoanRequest : public ClientService {
+  LoanRequest(Money amount, Currency currency, Period chargePeriod)
+      : amount(amount), currency(currency), chargePeriod(chargePeriod) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Money amount;
@@ -183,7 +213,12 @@ struct LoanRequest : public ClientService {
 };
 
 struct CreditCardRequest : public ClientService {
+  CreditCardRequest(Money amount, Currency currency, Period chargePeriod)
+      : amount(amount), currency(currency), chargePeriod(chargePeriod) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
+
+  bool operator==(const CreditCardRequest &) const = default;
 
   Money amount;
   Currency currency;
@@ -191,6 +226,9 @@ struct CreditCardRequest : public ClientService {
 };
 
 struct CreditCardReceive : public ClientService {
+  CreditCardReceive(Money amount, Currency currency, Period chargePeriod)
+      : amount(amount), currency(currency), chargePeriod(chargePeriod) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Money amount;
@@ -199,6 +237,9 @@ struct CreditCardReceive : public ClientService {
 };
 
 struct DepositRequest : public ClientService {
+  DepositRequest(Money amount, Currency currency, Deposit::ActivePeriod activePeriod, Period payoutPeriod)
+      : amount(amount), currency(currency), activePeriod(activePeriod), payoutPeriod(payoutPeriod) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Money amount;
@@ -208,7 +249,12 @@ struct DepositRequest : public ClientService {
 };
 
 struct DebitCardRequest : public ClientService {
+  DebitCardRequest(Currency currency, Deposit::PayoutType payoutType, Period payoutPeriod)
+      : currency(currency), payoutType(payoutType), payoutPeriod(payoutPeriod) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
+
+  bool operator==(const DebitCardRequest &) const = default;
 
   Currency currency;
   Deposit::PayoutType payoutType;
@@ -216,6 +262,9 @@ struct DebitCardRequest : public ClientService {
 };
 
 struct DebitCardReceive : public ClientService {
+  DebitCardReceive(Currency currency, Deposit::PayoutType payoutType, Period payoutPeriod)
+      : currency(currency), payoutType(payoutType), payoutPeriod(payoutPeriod) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Currency currency;
@@ -224,6 +273,9 @@ struct DebitCardReceive : public ClientService {
 };
 
 struct CurrencyExchange : public ClientService {
+  CurrencyExchange(Money fromAmount, Currency fromCurrency, Currency toCurrency)
+      : fromAmount(fromAmount), fromCurrency(fromCurrency), toCurrency(toCurrency) {}
+
   void accept(ClientServiceVisitor &visitor) override { visitor.visit(*this); }
 
   Money fromAmount;

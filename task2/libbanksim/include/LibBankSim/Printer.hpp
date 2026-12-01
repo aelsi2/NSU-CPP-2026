@@ -45,6 +45,7 @@ class StdoutEventLog : public EventLog {
   void errWrongOperationNewClient() override;
   void errServiceNotAvailable() override;
   void errAccountDoesNotExist() override;
+  void errAccountIsClosed() override;
   void errAccessDenied() override;
 
   void errOpenAccount(OpenResult result) override;

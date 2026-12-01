@@ -255,6 +255,18 @@ Client::GeneralType Client::toGeneral(Client::Type type) {
   return Client::GeneralType::Individual;
 }
 
+Client::Type Client::fromGeneral(Client::GeneralType type) {
+  switch (type) {
+    case Client::GeneralType::Individual:
+      return Client::Type::Individual;
+    case Client::GeneralType::LegalEntity:
+      return Client::Type::LegalEntity;
+    default:
+      break;
+  }
+  return Client::Type::Individual;
+}
+
 bool Client::isVIP(Client::Type type) {
   switch (type) {
     case Client::Type::Individual:

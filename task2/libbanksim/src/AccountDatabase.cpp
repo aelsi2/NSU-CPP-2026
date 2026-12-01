@@ -9,7 +9,7 @@
 using namespace bank;
 
 PeriodResult AccountDatabase::beginNewPeriod(DateTime dateTime, Period period) {
-  if (!chargeCredits(dateTime, period, period == Period::QuarterYear)) {
+  if (!chargeCredits(dateTime, period)) {
     return PeriodResult::ClientDefault;
   }
   if (!payoutDeposits(dateTime, period)) {
@@ -22,7 +22,7 @@ PeriodResult AccountDatabase::beginNewPeriod(DateTime dateTime, Period period) {
   return PeriodResult::OK;
 }
 
-bool AccountDatabase::chargeCredits(DateTime dateTime, Period period, bool allowClientDefault) {
+bool AccountDatabase::chargeCredits(DateTime dateTime, Period period) {
   for (std::size_t index = 0; index < clientCredits.size(); index++) {
     ClientCreditInfo &clientCredit = clientCredits[index];
     Account *clientAccount = accounts.find(clientCredit.uid);
@@ -38,9 +38,7 @@ bool AccountDatabase::chargeCredits(DateTime dateTime, Period period, bool allow
     switch (credit->charge(dateTime, *clientAccount, bankAccount, transactionLog)) {
       case TransactionResult::OK:
       case TransactionResult::FromBalanceTooLow:
-        if (allowClientDefault) {
-          return false;
-        }
+        return false;
         break;
       case TransactionResult::ToBalanceTooHigh:
         assert(false && "Could not charge credit due to wrong limits");
@@ -177,7 +175,7 @@ Client &AccountDatabase::registerClient(const FixedString &name, Client::Type ty
   return *clients.find(uid);
 }
 
-Integer AccountDatabase::getOwner(Integer accountId) {
+std::optional<Integer> AccountDatabase::getOwner(Integer accountId) {
   ClientDepositInfo *deposit = clientDeposits.find(accountId);
   if (deposit) {
     return deposit->clientId;
@@ -186,12 +184,12 @@ Integer AccountDatabase::getOwner(Integer accountId) {
   if (credit) {
     return credit->clientId;
   }
-  return 0;
+  return std::nullopt;
 }
 
 bool AccountDatabase::checkOwnership(Integer clientId, Integer accountId) { return getOwner(accountId) == clientId; }
 
-bool AccountDatabase::checkAccountExists(Integer accountId) { return accounts.find(accountId); }
+const Account *AccountDatabase::getAccount(Integer accountId) { return accounts.find(accountId); }
 
 bool AccountDatabase::getBalance(Integer accountId, Money &balance) {
   Account *account = accounts.find(accountId);

@@ -25,13 +25,6 @@ struct Time {
   int hour;
   int minute;
 
-  static Time minutes(std::uint8_t num) {
-    return {
-        .hour = static_cast<std::uint8_t>(num / 60),
-        .minute = static_cast<std::uint8_t>(num % 60),
-    };
-  }
-
   Time normalize() const {
     return {
         .hour = hour + minute / 60,
@@ -41,6 +34,14 @@ struct Time {
 
   Time operator+(const Time &other) { return Time{hour + other.hour, minute + other.minute}.normalize(); }
   auto operator<=>(const Time &other) const = default;
+
+  constexpr static Time minutes(std::uint8_t num) {
+    return {
+        .hour = static_cast<std::uint8_t>(num / 60),
+        .minute = static_cast<std::uint8_t>(num % 60),
+    };
+  }
+  constexpr static Time zero() { return {0, 0}; }
 };
 
 struct DateTime {
@@ -54,8 +55,10 @@ struct DateTime {
     };
   }
 
-  DateTime operator+(DateTime other) { return DateTime{date + other.date, time + other.time}.normalize(); }
+  DateTime operator+(Time other) { return DateTime{date, time + other}.normalize(); }
   auto operator<=>(const DateTime &other) const = default;
+
+  constexpr static DateTime zero() { return {0, Time::minutes(0)}; }
 };
 
 struct FixedString {
@@ -193,7 +196,7 @@ class FixedVector {
   }
 
   FixedVector &operator=(const FixedVector &vector) {
-    if (*this == vector) {
+    if (this == &vector) {
       return *this;
     }
     clear();
@@ -205,7 +208,7 @@ class FixedVector {
   }
 
   FixedVector &operator=(FixedVector &&vector) {
-    if (*this == vector) {
+    if (this == &vector) {
       return *this;
     }
     clear();

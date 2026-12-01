@@ -32,11 +32,12 @@ class EventLog {
   virtual void employeeStats(DateTime dateTime, EmployeeInfo::Type type, Integer index, Integer servicedClients) = 0;
 
   virtual void errBankIsClosed() = 0;
-  virtual void errBankIsClosing(bool serviceInProgress) = 0;
+  virtual void errBankIsClosing(bool serviceInProgress = false) = 0;
 
   virtual void errWrongOperationNewClient() = 0;
   virtual void errServiceNotAvailable() = 0;
   virtual void errAccountDoesNotExist() = 0;
+  virtual void errAccountIsClosed() = 0;
   virtual void errAccessDenied() = 0;
 
   virtual void errOpenAccount(OpenResult result) = 0;

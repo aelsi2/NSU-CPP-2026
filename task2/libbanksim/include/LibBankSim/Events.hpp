@@ -35,30 +35,30 @@ struct DebitCardReceive;
 struct CurrencyExchange;
 
 struct BankEventVisitor {
-  virtual void visit(StartOfDay &event) = 0;
-  virtual void visit(EndOfPeriod &event) = 0;
-  virtual void visit(TelephoneCall &event) = 0;
-  virtual void visit(CreditCardPayment &event) = 0;
-  virtual void visit(DebitCardPayment &event) = 0;
-  virtual void visit(OnlineTransfer &event) = 0;
-  virtual void visit(OnlineSelfTransfer &event) = 0;
-  virtual void visit(InboundPayment &event) = 0;
-  virtual void visit(ClientAppointment &event) = 0;
+  virtual void visit(StartOfDay &) {}
+  virtual void visit(EndOfPeriod &) {}
+  virtual void visit(TelephoneCall &) {}
+  virtual void visit(CreditCardPayment &) {}
+  virtual void visit(DebitCardPayment &) {}
+  virtual void visit(OnlineTransfer &) {}
+  virtual void visit(OnlineSelfTransfer &) {}
+  virtual void visit(InboundPayment &) {}
+  virtual void visit(ClientAppointment &) {}
 };
 
 struct ClientServiceVisitor {
-  virtual void visit(CheckBalance &service) = 0;
-  virtual void visit(AccountRequest &service) = 0;
-  virtual void visit(CloseAccount &service) = 0;
-  virtual void visit(WithdrawFunds &service) = 0;
-  virtual void visit(TopUpFunds &service) = 0;
-  virtual void visit(LoanRequest &service) = 0;
-  virtual void visit(CreditCardRequest &service) = 0;
-  virtual void visit(CreditCardReceive &service) = 0;
-  virtual void visit(DepositRequest &service) = 0;
-  virtual void visit(DebitCardRequest &service) = 0;
-  virtual void visit(DebitCardReceive &service) = 0;
-  virtual void visit(CurrencyExchange &service) = 0;
+  virtual void visit(CheckBalance &) {}
+  virtual void visit(AccountRequest &) {}
+  virtual void visit(CloseAccount &) {}
+  virtual void visit(WithdrawFunds &) {}
+  virtual void visit(TopUpFunds &) {}
+  virtual void visit(LoanRequest &) {}
+  virtual void visit(CreditCardRequest &) {}
+  virtual void visit(CreditCardReceive &) {}
+  virtual void visit(DepositRequest &) {}
+  virtual void visit(DebitCardRequest &) {}
+  virtual void visit(DebitCardReceive &) {}
+  virtual void visit(CurrencyExchange &) {}
 };
 
 struct BankEvent {

@@ -16,7 +16,7 @@ constexpr Money MinCloseFee = 10;
 constexpr Real WithdrawFeePercentage = 0.0025;
 constexpr Money MinWithdrawFee = 2.5;
 
-constexpr Real TopUpFeePercentage = 0.001;
+constexpr Real TopUpFeePercentage = 0.0001;
 constexpr Money MinTopUpFee = 1;
 
 constexpr Real TransferFeePercentage = 0.01;

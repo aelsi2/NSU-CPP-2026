@@ -37,6 +37,7 @@ bool AccountDatabase::chargeCredits(DateTime dateTime, Period period) {
     Account &bankAccount = findBankAccount(clientAccount->currency);
     switch (credit->charge(dateTime, *clientAccount, bankAccount, transactionLog)) {
       case TransactionResult::OK:
+        break;
       case TransactionResult::FromBalanceTooLow:
         return false;
         break;
@@ -86,13 +87,15 @@ void AccountDatabase::resetStats(Period period) {
 }
 
 bool AccountDatabase::tryBorrowDeposits(DateTime dateTime, Account &to, Money amount) {
-  for (std::size_t index = 0; index < deposits.size(); index++) {
-    Deposit &deposit = deposits[index];
-    if (!deposit.isActive(dateTime) || deposit.isExpiring(dateTime)) {
+  for (std::size_t index = 0; index < clientDeposits.size(); index++) {
+    ClientDepositInfo &clientDeposit = clientDeposits[index];
+    Deposit *deposit = deposits.find(clientDeposit.depositId);
+    assert(deposit && "Missing deposit for client deposit info");
+    if (!deposit->isActive(dateTime) || deposit->isExpiring(dateTime)) {
       continue;
     }
 
-    Account *account = accounts.find(deposit.uid);
+    Account *account = accounts.find(clientDeposit.uid);
     assert(account && "Missing account for deposit");
     if (!account->getIsValid()) {
       continue;
@@ -112,13 +115,15 @@ bool AccountDatabase::tryBorrowDeposits(DateTime dateTime, Account &to, Money am
 }
 
 bool AccountDatabase::tryUnborrowDeposits(DateTime dateTime) {
-  for (std::size_t index = 0; index < deposits.size(); index++) {
-    Deposit &deposit = deposits[index];
-    if (!deposit.isExpiring(dateTime)) {
+  for (std::size_t index = 0; index < clientDeposits.size(); index++) {
+    ClientDepositInfo &clientDeposit = clientDeposits[index];
+    Deposit *deposit = deposits.find(clientDeposit.depositId);
+    assert(deposit && "Missing deposit for client deposit info");
+    if (!deposit->isExpiring(dateTime)) {
       continue;
     }
 
-    Account *account = accounts.find(deposit.uid);
+    Account *account = accounts.find(clientDeposit.uid);
     assert(account && "Missing account for deposit");
     if (!account->getIsValid()) {
       continue;
@@ -278,6 +283,9 @@ OpenResult AccountDatabase::openCreditCard(DateTime dateTime, Integer clientId,
   if (client->getNumAccounts(request.currency) >= lrInfo.maxAccounts) {
     return OpenResult::TooManyAccounts;
   }
+  if (request.amount > lrInfo.loanLimit) {
+    return OpenResult::BankInsufficientFunds;
+  }
 
   Integer accountId = accounts.lastId() + 1;
   Money balance = bankRound(request.amount - lrInfo.accountOpenFee);
@@ -365,7 +373,7 @@ OpenResult AccountDatabase::openLoan(DateTime dateTime, Integer clientId, const 
   }
 
   Integer accountId = accounts.lastId() + 1;
-  Account account(accountId, Account::Type::Loan, request.currency, 0);
+  Account account(accountId, Account::Type::Loan, request.currency, 0, request.amount);
   accounts.insert(account);
   outAccountId = accountId;
 

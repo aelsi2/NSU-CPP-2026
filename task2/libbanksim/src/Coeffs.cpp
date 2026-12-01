@@ -140,7 +140,7 @@ const LimitRateEntry &bank::limitRateInfo(Client::Type clientType, Currency curr
       return entry;
     }
   }
-  return LimitRateTable[0];
+  assert(false && "LimitRateEntry not found");
 }
 
 const DepositInfoEntry &bank::depositInfo(Client::Type clientType, Currency currency,
@@ -151,7 +151,7 @@ const DepositInfoEntry &bank::depositInfo(Client::Type clientType, Currency curr
       return entry;
     }
   }
-  return DepositInfoTable[0];
+  assert(false && "DepositInfoEntry not found");
 }
 
 const DebitCardInfoEntry &bank::debitCardInfo(Client::Type clientType, Currency currency,
@@ -162,7 +162,7 @@ const DebitCardInfoEntry &bank::debitCardInfo(Client::Type clientType, Currency 
       return entry;
     }
   }
-  return DebitCardInfoTable[0];
+  assert(false && "DebitCardInfoEntry not found");
 }
 
 Money bank::maxFreeMonthlyPayments(Currency currency) {

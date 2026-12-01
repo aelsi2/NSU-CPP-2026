@@ -59,10 +59,15 @@ struct DateTime {
   auto operator<=>(const DateTime &other) const = default;
 
   constexpr static DateTime zero() { return {0, Time::minutes(0)}; }
+  constexpr static DateTime at(Date date, int hour = 0, int minute = 0) { return {date, Time{hour, minute}}; }
 };
 
 struct FixedString {
   char chars[100];
+
+  FixedString() { chars[0] = '\0'; }
+
+  FixedString(const char *chars) { std::strcpy(this->chars, chars); }
 
   bool valid() const {
     for (std::size_t i = 0; i < sizeof(chars); i++) {

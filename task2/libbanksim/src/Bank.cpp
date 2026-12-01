@@ -76,7 +76,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
     Money outBalance = 0.0;
     TopUpResult result = bank.database.topUp(eventTime, event.accountId, event.amount, true, outBalance);
     if (result == TopUpResult::OK) {
-      bank.eventLog.fundsWithdrawn(eventTime, event.accountId, outBalance);
+      bank.eventLog.fundsCredited(eventTime, event.accountId, outBalance);
     } else {
       bank.eventLog.errTopUp(result);
     }
@@ -107,11 +107,11 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
       if (request.request != receiveRequest) {
         continue;
       }
-      if (eventTime.date < request.dateTime.date + 5) {
+      if (eventTime.date < request.dateTime.date + 3) {
         bank.eventLog.errCreditCardTooEarly();
         return;
       }
-      if (eventTime.date > request.dateTime.date + 15) {
+      if (eventTime.date > request.dateTime.date + 30) {
         bank.eventLog.errCreditCardTooLate();
         return;
       }

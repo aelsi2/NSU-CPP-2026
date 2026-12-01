@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <concepts>
 #include <cstdint>
 #include <cstdlib>
@@ -76,6 +77,17 @@ struct FixedString {
       }
     }
     return false;
+  }
+
+  void trimTrailingWhitespace() {
+    if (!valid()) {
+      return;
+    }
+    std::size_t len = strlen(chars);
+    while (len > 0 && std::isspace(static_cast<unsigned char>(chars[len - 1]))) {
+      len--;
+    }
+    chars[len] = '\0';
   }
 
   bool operator==(const FixedString &other) const {

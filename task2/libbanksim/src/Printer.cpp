@@ -4,7 +4,7 @@
 using namespace bank;
 
 #define F_DATE "%u"
-#define F_TIME "%u # %u:%u"
+#define F_TIME "%u # %02u:%02u"
 #define F_UID "%llu"
 #define F_INT "%llu"
 #define F_MONEY "%lli.%03u"

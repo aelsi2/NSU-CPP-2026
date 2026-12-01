@@ -105,8 +105,9 @@ void parseDepositType(const FixedString &string, Period &payoutPeriod, Deposit::
   } else if (string == AnuallyMin) {
     payoutPeriod = Period::Year;
     payoutType = Deposit::PayoutType::MinBalance;
+  } else {
+    assert(false && "Invalid deposit type");
   }
-  assert(false && "Invalid deposit type");
 }
 
 Client::Type parseClientType(const FixedString &string) {
@@ -178,9 +179,9 @@ Account::Type parseAccountType(const FixedString &string) {
 Money makeMoney(unsigned long long intPart, unsigned int fracPart) {
   Money result = static_cast<Money>(intPart);
   if (result < 0) {
-    result -= static_cast<Money>(fracPart) / 1000;
+    result -= static_cast<Money>(fracPart) / 100;
   } else {
-    result += static_cast<Money>(fracPart) / 1000;
+    result += static_cast<Money>(fracPart) / 100;
   }
   return result;
 }
@@ -220,7 +221,8 @@ void StdinReader::readAccountsInit() {
 
     std::fscanf(stdin, F_UID " # " F_NAME " # " F_MONEY " # " F_NAME "\n", &uid, accountTypeName.chars, &balanceInt,
                 &balanceFrac, currencyName.chars);
-
+    accountTypeName.trimTrailingWhitespace();
+    currencyName.trimTrailingWhitespace();
     Account::Type type = parseAccountType(accountTypeName);
     Money balance = makeMoney(balanceInt, balanceFrac);
     Currency currency = parseCurrency(currencyName);
@@ -241,10 +243,11 @@ void StdinReader::readDepositsInit() {
 
     std::fscanf(stdin, F_UID " # " F_PER " # " F_NAME " # " F_DATE " # " F_INT "\n", &uid, &payoutRate,
                 depositTypeName.chars, &dateCreated, &activeFor);
+    depositTypeName.trimTrailingWhitespace();
     Period payoutPeriod;
     Deposit::PayoutType payoutType;
     parseDepositType(depositTypeName, payoutPeriod, payoutType);
-    database.deposits.insert(Deposit(uid, payoutRate, payoutPeriod, payoutType, dateCreated, activeFor));
+    database.deposits.insert(Deposit(uid, payoutRate / 100, payoutPeriod, payoutType, dateCreated, activeFor));
   }
 }
 
@@ -260,9 +263,10 @@ void StdinReader::readCreditsInit() {
 
     std::fscanf(stdin, F_UID " # " F_PER " # " F_MONEY " # " F_NAME "\n", &uid, &chargeRate, &amountInt, &amountFrac,
                 chargePeriodName.chars);
+    chargePeriodName.trimTrailingWhitespace();
     Money amount = makeMoney(amountInt, amountFrac);
     Period chargePeriod = parseChargePeriod(chargePeriodName);
-    database.credits.insert(Credit(uid, chargeRate, amount, chargePeriod));
+    database.credits.insert(Credit(uid, chargeRate / 100, amount, chargePeriod));
   }
 }
 
@@ -273,6 +277,8 @@ void StdinReader::readClientsInit() {
     Integer uid;
     FixedString clientName, clientTypeName;
     std::fscanf(stdin, F_UID " # " F_NAME " # " F_NAME "\n", &uid, clientName.chars, clientTypeName.chars);
+    clientName.trimTrailingWhitespace();
+    clientTypeName.trimTrailingWhitespace();
     Client::Type type = parseClientType(clientTypeName);
     database.clients.insert({uid, clientName, type, {}});
   }
@@ -315,7 +321,7 @@ void StdinReader::readEmployeesInit() {
     FixedString employeeTypeName;
     Integer count;
     std::fscanf(stdin, F_NAME " # " F_INT "\n", employeeTypeName.chars, &count);
-
+    employeeTypeName.trimTrailingWhitespace();
     EmployeeInfo::Type type = parseEmployeeType(employeeTypeName);
     bank.addEmployees({type, count});
   }
@@ -329,6 +335,8 @@ void StdinReader::readExchangeRatesInit() {
     Real exchangeRatio;
     std::fscanf(stdin, F_NAME " # " F_NAME " # " F_PER "\n", fromCurrencyName.chars, toCurrencyName.chars,
                 &exchangeRatio);
+    fromCurrencyName.trimTrailingWhitespace();
+    toCurrencyName.trimTrailingWhitespace();
     Currency fromCurrency = parseCurrency(fromCurrencyName);
     Currency toCurrency = parseCurrency(toCurrencyName);
     database.exchangeRates.push_back({fromCurrency, toCurrency, exchangeRatio});
@@ -383,8 +391,9 @@ void StdinReader::readEvents() {
 }
 
 bool StdinReader::parseStartOfDay() {
+  int n = 0;
   unsigned int date, hour, minute;
-  if (std::sscanf(lineBuffer, F_TIME " # Start of Bank Day", &date, &hour, &minute)) {
+  if (std::sscanf(lineBuffer, F_TIME " # Start of Bank Day%n", &date, &hour, &minute, &n) && lineBuffer[n] == '\n') {
     DateTime dateTime = DateTime::at(date, hour, minute);
     events::StartOfDay startOfDay(dateTime);
     startOfDay.accept(bank);
@@ -394,8 +403,9 @@ bool StdinReader::parseStartOfDay() {
 }
 
 bool StdinReader::parseEndOfDay() {
+  int n = 0;
   unsigned int date, hour, minute;
-  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Day", &date, &hour, &minute)) {
+  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Day%n", &date, &hour, &minute, &n) && lineBuffer[n] == '\n') {
     DateTime dateTime = DateTime::at(date, hour, minute);
     events::EndOfPeriod event(dateTime, Period::Day);
     event.accept(bank);
@@ -405,8 +415,9 @@ bool StdinReader::parseEndOfDay() {
 }
 
 bool StdinReader::parseEndOfMonth() {
+  int n = 0;
   unsigned int date, hour, minute;
-  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Month", &date, &hour, &minute)) {
+  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Month%n", &date, &hour, &minute, &n) && lineBuffer[n] == '\n') {
     DateTime dateTime = DateTime::at(date, hour, minute);
     events::EndOfPeriod event(dateTime, Period::Month);
     event.accept(bank);
@@ -416,8 +427,9 @@ bool StdinReader::parseEndOfMonth() {
 }
 
 bool StdinReader::parseEndOfQuarter() {
+  int n = 0;
   unsigned int date, hour, minute;
-  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Quarter", &date, &hour, &minute)) {
+  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Quarter%n", &date, &hour, &minute, &n) && lineBuffer[n] == '\n') {
     DateTime dateTime = DateTime::at(date, hour, minute);
     events::EndOfPeriod event(dateTime, Period::QuarterYear);
     event.accept(bank);
@@ -427,8 +439,10 @@ bool StdinReader::parseEndOfQuarter() {
 }
 
 bool StdinReader::parseEndOfHalfYear() {
+  int n = 0;
   unsigned int date, hour, minute;
-  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Semi-Annual period", &date, &hour, &minute)) {
+  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Semi-Annual period%n", &date, &hour, &minute, &n) &&
+      lineBuffer[n] == '\n') {
     DateTime dateTime = DateTime::at(date, hour, minute);
     events::EndOfPeriod event(dateTime, Period::HalfYear);
     event.accept(bank);
@@ -438,8 +452,10 @@ bool StdinReader::parseEndOfHalfYear() {
 }
 
 bool StdinReader::parseEndOfYear() {
+  int n = 0;
   unsigned int date, hour, minute;
-  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Annual period", &date, &hour, &minute)) {
+  if (std::sscanf(lineBuffer, F_TIME " # End of Bank Annual period%n", &date, &hour, &minute, &n) &&
+      lineBuffer[n] == '\n') {
     DateTime dateTime = DateTime::at(date, hour, minute);
     events::EndOfPeriod event(dateTime, Period::Year);
     event.accept(bank);
@@ -449,11 +465,14 @@ bool StdinReader::parseEndOfYear() {
 }
 
 bool StdinReader::parseTelephoneCall() {
+  int n = 0;
   unsigned int date, hour, minute;
   FixedString name;
   Integer accountId;
-  if (std::sscanf(lineBuffer, F_TIME " # Telephone Balance Inquiry # " F_NAME " # " F_UID, &date, &hour, &minute,
-                  name.chars, &accountId)) {
+  if (std::sscanf(lineBuffer, F_TIME " # Telephone Balance Inquiry # " F_NAME " # " F_UID "%n", &date, &hour, &minute,
+                  name.chars, &accountId, &n) &&
+      lineBuffer[n] == '\n') {
+    name.trimTrailingWhitespace();
     DateTime dateTime = DateTime::at(date, hour, minute);
     events::TelephoneCall event(dateTime, name, accountId);
     event.accept(bank);
@@ -463,13 +482,16 @@ bool StdinReader::parseTelephoneCall() {
 }
 
 bool StdinReader::parseOnlineCreditPayment() {
+  int n = 0;
   unsigned int date, hour, minute;
   Integer accountId;
   FixedString currencyName;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, F_TIME " # Online Credit Card Payment # " F_UID " # " F_NAME " # " F_MONEY, &date, &hour,
-                  &minute, &accountId, currencyName.chars, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, F_TIME " # Online Credit Card Payment # " F_UID " # " F_NAME " # " F_MONEY "%n", &date,
+                  &hour, &minute, &accountId, currencyName.chars, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
+    currencyName.trimTrailingWhitespace();
     DateTime dateTime = DateTime::at(date, hour, minute);
     Currency currency = parseCurrency(currencyName);
     Money amount = makeMoney(amountInt, amountFrac);
@@ -481,13 +503,16 @@ bool StdinReader::parseOnlineCreditPayment() {
 }
 
 bool StdinReader::parseOnlineDebitPayment() {
+  int n = 0;
   unsigned int date, hour, minute;
   Integer accountId;
   FixedString currencyName;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, F_TIME " # Online Debit Card Payment # " F_UID " # " F_NAME " # " F_MONEY, &date, &hour,
-                  &minute, &accountId, currencyName.chars, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, F_TIME " # Online Debit Card Payment # " F_UID " # " F_NAME " # " F_MONEY "%n", &date,
+                  &hour, &minute, &accountId, currencyName.chars, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
+    currencyName.trimTrailingWhitespace();
     DateTime dateTime = DateTime::at(date, hour, minute);
     Currency currency = parseCurrency(currencyName);
     Money amount = makeMoney(amountInt, amountFrac);
@@ -499,12 +524,14 @@ bool StdinReader::parseOnlineDebitPayment() {
 }
 
 bool StdinReader::parseOnlineTransfer() {
+  int n = 0;
   unsigned int date, hour, minute;
   Integer fromId, toId;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, F_TIME " # Online Transfer # " F_UID " -> " F_UID " # " F_MONEY, &date, &hour, &minute,
-                  &fromId, &toId, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, F_TIME " # Online Transfer # " F_UID " -> " F_UID " # " F_MONEY "%n", &date, &hour,
+                  &minute, &fromId, &toId, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
     DateTime dateTime = DateTime::at(date, hour, minute);
     Money amount = makeMoney(amountInt, amountFrac);
     events::OnlineTransfer event(dateTime, fromId, toId, amount);
@@ -515,12 +542,14 @@ bool StdinReader::parseOnlineTransfer() {
 }
 
 bool StdinReader::parseOnlineSelfTransfer() {
+  int n = 0;
   unsigned int date, hour, minute;
   Integer fromId, toId;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, F_TIME " # Online Transfer Between My Accounts # " F_UID " -> " F_UID " # " F_MONEY,
-                  &date, &hour, &minute, &fromId, &toId, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, F_TIME " # Online Transfer Between My Accounts # " F_UID " -> " F_UID " # " F_MONEY "%n",
+                  &date, &hour, &minute, &fromId, &toId, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
     DateTime dateTime = DateTime::at(date, hour, minute);
     Money amount = makeMoney(amountInt, amountFrac);
     events::OnlineSelfTransfer event(dateTime, fromId, toId, amount);
@@ -531,12 +560,14 @@ bool StdinReader::parseOnlineSelfTransfer() {
 }
 
 bool StdinReader::parseOnlineInbound() {
+  int n = 0;
   unsigned int date, hour, minute;
   Integer accountId;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, F_TIME " # Online Inbound Transfer # " F_UID " # " F_MONEY, &date, &hour, &minute,
-                  &accountId, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, F_TIME " # Online Inbound Transfer # " F_UID " # " F_MONEY "%n", &date, &hour, &minute,
+                  &accountId, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
     DateTime dateTime = DateTime::at(date, hour, minute);
     Money amount = makeMoney(amountInt, amountFrac);
     events::InboundPayment event(dateTime, accountId, amount);
@@ -547,21 +578,23 @@ bool StdinReader::parseOnlineInbound() {
 }
 
 bool StdinReader::parsePersonalAppeal() {
+  int n = 0;
   unsigned int date, hour, minute;
   FixedString clientName, typeName;
   unsigned long long count;
-  if (std::sscanf(lineBuffer, F_TIME " # Personal Appeal # " F_NAME " # " F_NAME " # " F_INT, &date, &hour, &minute,
-                  clientName.chars, typeName.chars, &count)) {
+  if (std::sscanf(lineBuffer, F_TIME " # Personal Appeal # " F_NAME " # " F_NAME " # " F_INT "%n", &date, &hour,
+                  &minute, clientName.chars, typeName.chars, &count, &n) &&
+      lineBuffer[n] == '\n') {
+    clientName.trimTrailingWhitespace();
+    typeName.trimTrailingWhitespace();
     DateTime dateTime = DateTime::at(date, hour, minute);
     Client::GeneralType type = parseGeneralType(typeName);
     events::ClientAppointment event(dateTime, clientName, type);
     for (unsigned long long i = 0; i < count; i++) {
-      if (readLine()) {
+      if (!readLine()) {
         break;
       }
-      if (!parseClientService(event)) {
-        break;
-      }
+      parseClientService(event);
     }
     event.accept(bank);
     return true;
@@ -610,8 +643,9 @@ bool StdinReader::parseClientService(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseCheckBalance(events::ClientAppointment &appeal) {
+  int n = 0;
   Integer accountId;
-  if (std::sscanf(lineBuffer, "Balance Inquiry # " F_UID, &accountId)) {
+  if (std::sscanf(lineBuffer, "Balance Inquiry # " F_UID "%n", &accountId, &n) && lineBuffer[n] == '\n') {
     auto service = std::make_shared<events::CheckBalance>(accountId);
     appeal.services.push_back(std::move(service));
     return true;
@@ -620,8 +654,10 @@ bool StdinReader::parseCheckBalance(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseOpenAccount(events::ClientAppointment &appeal) {
+  int n = 0;
   FixedString currencyName;
-  if (std::sscanf(lineBuffer, "Create Account # " F_NAME, currencyName.chars)) {
+  if (std::sscanf(lineBuffer, "Create Account # " F_NAME "%n", currencyName.chars, &n) && lineBuffer[n] == '\n') {
+    currencyName.trimTrailingWhitespace();
     Currency currency = parseCurrency(currencyName);
     auto service = std::make_shared<events::AccountRequest>(currency);
     appeal.services.push_back(std::move(service));
@@ -631,8 +667,9 @@ bool StdinReader::parseOpenAccount(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseCloseAccount(events::ClientAppointment &appeal) {
+  int n = 0;
   Integer accountId;
-  if (std::sscanf(lineBuffer, "Close account # " F_UID, &accountId)) {
+  if (std::sscanf(lineBuffer, "Close account # " F_UID "%n", &accountId, &n) && lineBuffer[n] == '\n') {
     auto service = std::make_shared<events::CloseAccount>(accountId);
     appeal.services.push_back(std::move(service));
     return true;
@@ -641,10 +678,12 @@ bool StdinReader::parseCloseAccount(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseWithdrawFunds(events::ClientAppointment &appeal) {
+  int n = 0;
   Integer accountId;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, "Withdraw Funds # " F_UID " # " F_MONEY, &accountId, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, "Withdraw Funds # " F_UID " # " F_MONEY "%n", &accountId, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
     Money amount = makeMoney(amountInt, amountFrac);
     auto service = std::make_shared<events::WithdrawFunds>(accountId, amount);
     appeal.services.push_back(std::move(service));
@@ -654,10 +693,12 @@ bool StdinReader::parseWithdrawFunds(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseTopUpFunds(events::ClientAppointment &appeal) {
+  int n = 0;
   Integer accountId;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, "Top-up Funds # " F_UID " # " F_MONEY, &accountId, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, "Top-up Funds # " F_UID " # " F_MONEY "%n", &accountId, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
     Money amount = makeMoney(amountInt, amountFrac);
     auto service = std::make_shared<events::TopUpFunds>(accountId, amount);
     appeal.services.push_back(std::move(service));
@@ -667,11 +708,15 @@ bool StdinReader::parseTopUpFunds(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseLoanRequest(events::ClientAppointment &appeal) {
+  int n = 0;
   FixedString currencyName, chargePeriodName;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, "Get Loan # " F_NAME " # " F_NAME " # " F_MONEY, currencyName.chars,
-                  chargePeriodName.chars, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, "Get Loan # " F_NAME " # " F_NAME " # " F_MONEY "%n", currencyName.chars,
+                  chargePeriodName.chars, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
+    currencyName.trimTrailingWhitespace();
+    chargePeriodName.trimTrailingWhitespace();
     Money amount = makeMoney(amountInt, amountFrac);
     Currency currency = parseCurrency(currencyName);
     Period chargePeriod = parseChargePeriod(chargePeriodName);
@@ -683,11 +728,15 @@ bool StdinReader::parseLoanRequest(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseCreditCardRequest(events::ClientAppointment &appeal) {
+  int n = 0;
   FixedString currencyName, chargePeriodName;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, "Request Credit Card # " F_NAME " # " F_NAME " # " F_MONEY, currencyName.chars,
-                  chargePeriodName.chars, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, "Request Credit Card # " F_NAME " # " F_NAME " # " F_MONEY "%n", currencyName.chars,
+                  chargePeriodName.chars, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
+    currencyName.trimTrailingWhitespace();
+    chargePeriodName.trimTrailingWhitespace();
     Money amount = makeMoney(amountInt, amountFrac);
     Currency currency = parseCurrency(currencyName);
     Period chargePeriod = parseChargePeriod(chargePeriodName);
@@ -699,11 +748,15 @@ bool StdinReader::parseCreditCardRequest(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseCreditCardReceive(events::ClientAppointment &appeal) {
+  int n = 0;
   FixedString currencyName, chargePeriodName;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, "Get Credit Card # " F_NAME " # " F_NAME " # " F_MONEY, currencyName.chars,
-                  chargePeriodName.chars, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, "Get Credit Card # " F_NAME " # " F_NAME " # " F_MONEY "%n", currencyName.chars,
+                  chargePeriodName.chars, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
+    currencyName.trimTrailingWhitespace();
+    chargePeriodName.trimTrailingWhitespace();
     Money amount = makeMoney(amountInt, amountFrac);
     Currency currency = parseCurrency(currencyName);
     Period chargePeriod = parseChargePeriod(chargePeriodName);
@@ -715,11 +768,16 @@ bool StdinReader::parseCreditCardReceive(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseDepositRequest(events::ClientAppointment &appeal) {
+  int n = 0;
   FixedString currencyName, depositTypeName, depositTermName;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, "Make Deposit # " F_NAME " # " F_NAME " # " F_NAME " # " F_MONEY, currencyName.chars,
-                  depositTypeName.chars, depositTermName.chars, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, "Make Deposit # " F_NAME " # " F_NAME " # " F_NAME " # " F_MONEY "%n", currencyName.chars,
+                  depositTypeName.chars, depositTermName.chars, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
+    currencyName.trimTrailingWhitespace();
+    depositTypeName.trimTrailingWhitespace();
+    depositTermName.trimTrailingWhitespace();
     Money amount = makeMoney(amountInt, amountFrac);
     Currency currency = parseCurrency(currencyName);
     Period payoutPeriod;
@@ -735,8 +793,14 @@ bool StdinReader::parseDepositRequest(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseDebitCardRequest(events::ClientAppointment &appeal) {
+  int n = 0;
   FixedString currencyName, depositTypeName, depositTermName;
-  if (std::sscanf(lineBuffer, "Request Debit Card # " F_NAME " # " F_NAME, currencyName.chars, depositTypeName.chars)) {
+  if (std::sscanf(lineBuffer, "Request Debit Card # " F_NAME " # " F_NAME "%n", currencyName.chars,
+                  depositTypeName.chars, &n) &&
+      lineBuffer[n] == '\n') {
+    currencyName.trimTrailingWhitespace();
+    depositTypeName.trimTrailingWhitespace();
+    depositTermName.trimTrailingWhitespace();
     Currency currency = parseCurrency(currencyName);
     Period payoutPeriod;
     Deposit::PayoutType payoutType;
@@ -750,8 +814,14 @@ bool StdinReader::parseDebitCardRequest(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseDebitCardReceive(events::ClientAppointment &appeal) {
+  int n = 0;
   FixedString currencyName, depositTypeName, depositTermName;
-  if (std::sscanf(lineBuffer, "Get Debit Card # " F_NAME " # " F_NAME, currencyName.chars, depositTypeName.chars)) {
+  if (std::sscanf(lineBuffer, "Get Debit Card # " F_NAME " # " F_NAME "%n", currencyName.chars, depositTypeName.chars,
+                  &n) &&
+      lineBuffer[n] == '\n') {
+    currencyName.trimTrailingWhitespace();
+    depositTypeName.trimTrailingWhitespace();
+    depositTermName.trimTrailingWhitespace();
     Currency currency = parseCurrency(currencyName);
     Period payoutPeriod;
     Deposit::PayoutType payoutType;
@@ -765,11 +835,15 @@ bool StdinReader::parseDebitCardReceive(events::ClientAppointment &appeal) {
 }
 
 bool StdinReader::parseCurrencyExchange(events::ClientAppointment &appeal) {
+  int n = 0;
   FixedString currencyFromName, currencyToName;
   unsigned long long amountInt;
   unsigned int amountFrac;
-  if (std::sscanf(lineBuffer, "Currency Exchange # " F_NAME " -> " F_NAME " # " F_MONEY, currencyFromName.chars,
-                  currencyToName.chars, &amountInt, &amountFrac)) {
+  if (std::sscanf(lineBuffer, "Currency Exchange # " F_NAME " -> " F_NAME " # " F_MONEY "%n", currencyFromName.chars,
+                  currencyToName.chars, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
+    currencyFromName.trimTrailingWhitespace();
+    currencyToName.trimTrailingWhitespace();
     Money amount = makeMoney(amountInt, amountFrac);
     Currency currencyFrom = parseCurrency(currencyFromName);
     Currency currencyTo = parseCurrency(currencyToName);

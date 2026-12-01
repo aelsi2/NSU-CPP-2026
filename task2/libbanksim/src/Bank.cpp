@@ -410,6 +410,8 @@ DateTime Bank::EmployeeState::work(Bank &bank) {
   if (currentClient) {
     handleClient(bank);
   }
+  clientsServedToday++;
+  clientsServedThisYear++;
   return result;
 }
 

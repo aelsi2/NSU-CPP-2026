@@ -9,6 +9,7 @@ target_sources(
     src/Data.cpp
     src/Model.cpp
     src/Printer.cpp
+    src/Reader.cpp
   PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include

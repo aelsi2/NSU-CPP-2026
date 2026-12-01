@@ -327,7 +327,7 @@ void Bank::visit(events::InboundPayment &event) {
     return;
   }
   Money newBalance = 0.0;
-  TopUpResult result = database.topUp(current, event.accountId, event.amount, event.currency, false, newBalance);
+  TopUpResult result = database.topUp(current, event.accountId, event.amount, false, newBalance);
   if (result == TopUpResult::OK) {
     eventLog.onlineInbound(current, event.accountId);
   } else {

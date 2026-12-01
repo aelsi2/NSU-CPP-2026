@@ -78,7 +78,9 @@ struct FixedString {
     return false;
   }
 
-  bool operator==(const FixedString &other) { return valid() && other.valid() && std::strcmp(chars, other.chars) == 0; }
+  bool operator==(const FixedString &other) const {
+    return valid() && other.valid() && std::strcmp(chars, other.chars) == 0;
+  }
 };
 
 template <typename T>

@@ -1,0 +1,74 @@
+Accounts 8
+1 # debit # 1000000.000 # RUB
+2 # debit # 1000000.000 # YUAN
+3 # debit # 1000000.000 # USD
+4 # debit # 1000000.000 # EUR
+5 # debit # 10000.000 # RUB
+6 # debit # 20000.000 # RUB
+7 # debit # 1000.000 # USD
+8 # debit # 2000.000 # USD
+Debits 4
+1 # 5.00 # Compounded Daily Min # 10 # 9999999
+2 # 0.00 # Compounded Daily Remaining # 11 # 9999999
+3 # 1.00 # Compounded Daily Remaining # 10 # 9999999
+4 # 0.00 # Compounded Daily Remaining # 14 # 9999999
+Credits 0
+Clients 2
+1 # John Doe # Individual
+2 # ACME corp # VIP Legal Entity
+Client Debit 4
+5 # 1 # 1
+7 # 1 # 3
+6 # 2 # 2
+8 # 2 # 4
+Bank Accounts 4
+1
+2
+3
+4
+Client Credit 0
+Work Places 4
+Client Manager # 1
+VIP Client Manager # 1
+Cash Desk # 2
+Currency Exchange # 1
+Exchange Rates 12
+RUB # YUAN # 0.07
+YUAN # RUB # 12.43
+RUB # EUR # 0.011
+EUR # RUB # 90
+RUB # USD # 0.012
+USD # RUB # 82
+YUAN # EUR # 0.14
+EUR # YUAN # 7.14
+YUAN # USD # 0.15
+USD # YUAN # 6.66
+EUR # USD # 1.08
+USD # EUR # 0.92
+20 # 8:00 # Start of Bank Day
+20 # 9:00 # Personal Appeal # John Doe # Individual # 2
+Withdraw Funds # 6 # 10.00
+Withdraw Funds # 5 # 10.00
+20 # 9:00 # Personal Appeal # ACME corp # Legal Entity # 2
+Withdraw Funds # 6 # 10.00
+Withdraw Funds # 6 # 10.00
+20 # 19:00 # End of Bank Day
+21 # 19:00 # End of Bank Day
+22 # 19:00 # End of Bank Day
+23 # 19:00 # End of Bank Day
+24 # 8:00 # Start of Bank Day
+24 # 9:00 # Personal Appeal # Vonavi Navi # Individual # 3
+Balance Inquiry # 7
+Balance Inquiry # 9
+Create Account # EUR
+24 # 16:00 # Personal Appeal # Vonavi Navi # Individual # 1
+Balance Inquiry # 9
+24 # 18:30 # Telephone Balance Inquiry # Vonavi Navi # 9
+24 # 19:00 # End of Bank Day
+25 # 8:00 # Start of Bank Day
+25 # 8:01 # Personal Appeal # Vonavi Navi # Individual # 3
+Top-up Funds # 6 # 1000.00
+Top-up Funds # 9 # 1000.00
+Balance Inquiry # 9
+26 # 19:00 # End of Bank Day
+26 # 19:10 # Last Transactions

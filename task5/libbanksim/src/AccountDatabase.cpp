@@ -168,6 +168,10 @@ Client *AccountDatabase::getClient(const FixedString &name, Client::GeneralType 
   return nullptr;
 }
 
+Client *AccountDatabase::getClient(Integer uid) {
+  return clients.find(uid);
+}
+
 Client &AccountDatabase::registerClient(const FixedString &name, Client::Type type) {
   Integer uid = clients.lastId() + 1;
   Client client{
@@ -178,6 +182,10 @@ Client &AccountDatabase::registerClient(const FixedString &name, Client::Type ty
   };
   clients.insert(client);
   return *clients.find(uid);
+}
+  
+std::size_t AccountDatabase::getNumClients() {
+  return clients.size();
 }
 
 std::optional<Integer> AccountDatabase::getOwner(Integer accountId) {

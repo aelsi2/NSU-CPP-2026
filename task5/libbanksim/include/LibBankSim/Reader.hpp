@@ -24,14 +24,14 @@ class StdinReader {
   void readClientCreditsInit();
   void readEmployeesInit();
   void readExchangeRatesInit();
-  
+
   bool parseStartOfDay();
   bool parseEndOfDay();
   bool parseEndOfMonth();
   bool parseEndOfQuarter();
   bool parseEndOfHalfYear();
   bool parseEndOfYear();
-  
+
   bool parseTelephoneCall();
 
   bool parseOnlineCreditPayment();
@@ -54,6 +54,12 @@ class StdinReader {
   bool parseDebitCardRequest(events::ClientAppointment &appeal);
   bool parseDebitCardReceive(events::ClientAppointment &appeal);
   bool parseCurrencyExchange(events::ClientAppointment &appeal);
+
+  bool parseClientActivityReport();
+  bool parseFindTransaction();
+  bool parseLastTransactions();
+  bool parseFindRegulars();
+  bool parseFindRepeatedVisits();
 
   bool readLine();
 

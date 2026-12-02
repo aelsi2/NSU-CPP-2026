@@ -99,8 +99,11 @@ class AccountDatabase {
 
   /// Gets a client with the specified id and name. Returns nullptr if there is no client that matches.
   Client *getClient(const FixedString &name, Client::GeneralType type);
+  Client *getClient(Integer uid);
   /// Registers a new client with the specified name and type.
   Client &registerClient(const FixedString &name, Client::Type type);
+
+  std::size_t getNumClients();
 
   /// Checks if the account is owned by the client.
   std::optional<Integer> getOwner(Integer accountId);

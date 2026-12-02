@@ -4,6 +4,8 @@ target_sources(
   LibBankSim
   PRIVATE
     src/AccountDatabase.cpp
+    src/AnalyticsTransactionLog.cpp
+    src/Analyst.cpp
     src/Bank.cpp
     src/Coeffs.cpp
     src/Data.cpp
@@ -15,6 +17,7 @@ target_sources(
     BASE_DIRS include
     FILES
       include/LibBankSim/AccountDatabase.hpp
+      include/LibBankSim/Analytics.hpp
       include/LibBankSim/Bank.hpp
       include/LibBankSim/Coeffs.hpp
       include/LibBankSim/Data.hpp

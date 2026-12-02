@@ -3,6 +3,7 @@
 
 #include <memory>
 
+#include "LibBankSim/Analytics.hpp"
 #include "LibBankSim/Data.hpp"
 #include "LibBankSim/Model.hpp"
 
@@ -19,6 +20,12 @@ struct OnlineTransfer;
 struct OnlineSelfTransfer;
 struct InboundPayment;
 struct ClientAppointment;
+
+struct ClientActivityReport;
+struct FindTransaction;
+struct LastTransactions;
+struct FindRegulars;
+struct FindRepeatedVisits;
 
 struct ClientService;
 struct CheckBalance;
@@ -44,6 +51,11 @@ struct BankEventVisitor {
   virtual void visit(OnlineSelfTransfer &) {}
   virtual void visit(InboundPayment &) {}
   virtual void visit(ClientAppointment &) {}
+  virtual void visit(ClientActivityReport &) {}
+  virtual void visit(FindTransaction &) {}
+  virtual void visit(LastTransactions &) {}
+  virtual void visit(FindRegulars &) {}
+  virtual void visit(FindRepeatedVisits &) {}
 };
 
 struct ClientServiceVisitor {
@@ -146,6 +158,51 @@ struct InboundPayment : public BankEvent {
 
   Integer accountId;
   Money amount;
+};
+
+struct ClientActivityReport : public BankEvent {
+  ClientActivityReport(DateTime dateTime, Integer clientId, Date start, Date end)
+      : BankEvent(dateTime), clientId(clientId), start(start), end(end) {}
+  
+  void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
+
+  Integer clientId;
+  Date start;
+  Date end;
+};
+
+struct FindTransaction : public BankEvent {
+  FindTransaction(DateTime dateTime, analytics::TransactionCriterion criterion, Money amount)
+      : BankEvent(dateTime), criterion(criterion), amount(amount) {}
+
+  void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
+
+  analytics::TransactionCriterion criterion;
+  Money amount;
+};
+
+struct LastTransactions : public BankEvent {
+  LastTransactions(DateTime dateTime) : BankEvent(dateTime) {}
+  
+  void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
+};
+
+struct FindRegulars : public BankEvent {
+  FindRegulars(DateTime dateTime, Date start, Date end) : BankEvent(dateTime), start(start), end(end) {}
+  
+  void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
+
+  Date start;
+  Date end;
+};
+
+struct FindRepeatedVisits : public BankEvent {
+  FindRepeatedVisits(DateTime dateTime, Date dateA, Date dateB) : BankEvent(dateTime), dateA(dateA), dateB(dateB) {}
+
+  void accept(BankEventVisitor &visitor) override { visitor.visit(*this); }
+
+  Date dateA;
+  Date dateB;
 };
 
 struct ClientAppointment : public BankEvent {

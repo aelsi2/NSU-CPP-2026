@@ -1,6 +1,7 @@
 #include "LibBankSim/Bank.hpp"
 
 #include "LibBankSim/AccountDatabase.hpp"
+#include "LibBankSim/Analytics.hpp"
 #include "LibBankSim/Coeffs.hpp"
 #include "LibBankSim/Events.hpp"
 #include "LibBankSim/Model.hpp"
@@ -30,6 +31,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
       return;
     }
     bank.eventLog.checkBalance(eventTime, event.accountId, account->getCurrentBalance());
+    bank.reportOperation(eventTime, clientId, analytics::OperationType::CheckBalance);
   }
 
   void visit(events::AccountRequest &event) override {
@@ -38,6 +40,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
     OpenResult result = bank.database.openAccount(eventTime, clientId, event, accountId, accountBalance);
     if (result == OpenResult::OK) {
       bank.eventLog.accountCreated(eventTime, accountId, accountBalance);
+      bank.reportOperation(eventTime, clientId, analytics::OperationType::AccountRequest);
     } else {
       bank.eventLog.errOpenAccount(result);
     }
@@ -51,6 +54,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
     CloseResult result = bank.database.closeAccount(eventTime, event.accountId, outBalance);
     if (result == CloseResult::OK) {
       bank.eventLog.accountClosed(eventTime, event.accountId, outBalance);
+      bank.reportOperation(eventTime, clientId, analytics::OperationType::CloseAccount);
     } else {
       bank.eventLog.errClose(result);
     }
@@ -64,6 +68,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
     WithdrawResult result = bank.database.withdraw(eventTime, event.accountId, event.amount, true, outBalance);
     if (result == WithdrawResult::OK) {
       bank.eventLog.fundsWithdrawn(eventTime, event.accountId, outBalance);
+      bank.reportOperation(eventTime, clientId, analytics::OperationType::WithdrawFunds);
     } else {
       bank.eventLog.errWithdraw(result);
     }
@@ -77,6 +82,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
     TopUpResult result = bank.database.topUp(eventTime, event.accountId, event.amount, true, outBalance);
     if (result == TopUpResult::OK) {
       bank.eventLog.fundsCredited(eventTime, event.accountId, outBalance);
+      bank.reportOperation(eventTime, clientId, analytics::OperationType::TopUpFunds);
     } else {
       bank.eventLog.errTopUp(result);
     }
@@ -87,6 +93,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
     OpenResult result = bank.database.openLoan(eventTime, clientId, event, accountId);
     if (result == OpenResult::OK) {
       bank.eventLog.loanApproved(eventTime, accountId);
+      bank.reportOperation(eventTime, clientId, analytics::OperationType::LoanRequest);
     } else {
       bank.eventLog.errOpenLoan(result);
     }
@@ -98,6 +105,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
         .dateTime = eventTime,
         .request = event,
     });
+    bank.reportOperation(eventTime, clientId, analytics::OperationType::CreditCardRequest);
   }
 
   void visit(events::CreditCardReceive &event) override {
@@ -120,6 +128,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
       OpenResult result = bank.database.openCreditCard(eventTime, clientId, receiveRequest, accountId, balance);
       if (result == OpenResult::OK) {
         bank.eventLog.creditCardApproved(eventTime, accountId, balance);
+        bank.reportOperation(eventTime, clientId, analytics::OperationType::CreditCardReceive);
       } else {
         bank.eventLog.errOpenCreditCard(result);
       }
@@ -134,6 +143,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
     OpenResult result = bank.database.openDeposit(eventTime, clientId, event, accountId);
     if (result == OpenResult::OK) {
       bank.eventLog.depositApproved(eventTime, accountId);
+      bank.reportOperation(eventTime, clientId, analytics::OperationType::DepositRequest);
     } else {
       bank.eventLog.errOpenDeposit(result);
     }
@@ -145,6 +155,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
         .dateTime = eventTime,
         .request = event,
     });
+    bank.reportOperation(eventTime, clientId, analytics::OperationType::DebitCardRequest);
   }
 
   void visit(events::DebitCardReceive &event) override {
@@ -167,6 +178,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
       OpenResult result = bank.database.openDebitCard(eventTime, clientId, receiveRequest, accountId, balance);
       if (result == OpenResult::OK) {
         bank.eventLog.debitCardApproved(eventTime, accountId);
+        bank.reportOperation(eventTime, clientId, analytics::OperationType::DebitCardReceive);
       } else {
         bank.eventLog.errOpenDebitCard(result);
       }
@@ -182,6 +194,7 @@ class Bank::ClientServiceHandler : public events::ClientServiceVisitor {
         bank.database.exchangeCurrency(eventTime, event.fromAmount, event.fromCurrency, event.toCurrency, toAmount);
     if (result == ExchangeResult::OK) {
       bank.eventLog.currencyExchange(eventTime, toAmount);
+      bank.reportOperation(eventTime, clientId, analytics::OperationType::CurrencyExchange);
     } else {
       bank.eventLog.errExchange(result);
     }
@@ -347,6 +360,36 @@ void Bank::visit(events::ClientAppointment &event) {
       .type = client ? std::optional<Client::Type>(client->type) : std::nullopt,
       .event = event,
   });
+}
+
+void Bank::visit(events::ClientActivityReport &event) {
+  simulateUntil(event.dateTime);
+  analyst.printActivity(event.clientId, event.start, event.end);
+}
+
+void Bank::visit(events::FindTransaction &event) {
+  simulateUntil(event.dateTime);
+  analyst.printTransactions(event.dateTime.date, event.criterion, event.amount);
+}
+
+void Bank::visit(events::LastTransactions &event) {
+  simulateUntil(event.dateTime);
+  analyst.printLastTransactions(10);
+}
+
+void Bank::visit(events::FindRegulars &event) {
+  simulateUntil(event.dateTime);
+  analyst.printRegularClients(event.start, event.end);
+}
+
+void Bank::visit(events::FindRepeatedVisits &event) {
+  simulateUntil(event.dateTime);
+  analyst.printRepeatedVisits(event.dateA, event.dateB);
+}
+
+void Bank::reportOperation(DateTime dateTime, Integer clientId, analytics::OperationType opType) {
+  auto &activity = activitySet[analytics::ClientActivity::Key{dateTime.date, clientId}];
+  activity.operations.insert(analytics::ClientOperation{dateTime.time, opType});
 }
 
 std::optional<DateTime> Bank::EmployeeState::getNextTime() const {

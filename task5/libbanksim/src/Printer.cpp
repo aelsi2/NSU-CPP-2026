@@ -1,15 +1,19 @@
 #include <LibBankSim/Printer.hpp>
 #include <cstdio>
 
+#include "LibBankSim/Analytics.hpp"
+
 using namespace bank;
 
 #define F_DATE "%u"
+#define F_TIMEONLY "%02u:%02u"
 #define F_TIME "%u # %02u:%02u"
 #define F_UID "%llu"
 #define F_INT "%llu"
 #define F_MONEY "%lli.%03u"
 #define F_STR "%s"
 
+#define timeOnlyFormat(time) (time).hour, (time).minute
 #define timeFormat(dateTime) (dateTime).date, (dateTime).time.hour, (dateTime).time.minute
 #define moneyFormat(money) moneyInt(money), moneyFrac(money)
 
@@ -395,3 +399,76 @@ void StdoutEventLog::errOnlineInbound(TopUpResult result) {
 void StdoutEventLog::clientDefaulted() { std::fprintf(stdout, "Client defaulted\n"); }
 
 void StdoutEventLog::bankDefaulted() { std::fprintf(stdout, "Bank defaulted\n"); }
+
+void StdoutEventLog::analyticsClientActivity(Date date, const analytics::ClientActivity &clientActivity) {
+  std::fprintf(stdout, F_DATE " [ ", date);
+  bool first = true;
+  for (auto it = clientActivity.operations.begin(); it != clientActivity.operations.end(); it++) {
+    if (!first) {
+      std::fprintf(stdout, ", ");
+    }
+    first = false;
+
+    const analytics::ClientOperation &operation = *it;
+
+    const char *strOp = nullptr;
+    switch (operation.operation) {
+      case analytics::OperationType::CheckBalance:
+        strOp = "CheckBalance";
+        break;
+      case analytics::OperationType::AccountRequest:
+        strOp = "AccountRequest";
+        break;
+      case analytics::OperationType::CloseAccount:
+        strOp = "CloseAccount";
+        break;
+      case analytics::OperationType::WithdrawFunds:
+        strOp = "WithdrawFunds";
+        break;
+      case analytics::OperationType::TopUpFunds:
+        strOp = "TopUpFunds";
+        break;
+      case analytics::OperationType::LoanRequest:
+        strOp = "LoanRequest";
+        break;
+      case analytics::OperationType::CreditCardRequest:
+        strOp = "CreditCardRequest";
+        break;
+      case analytics::OperationType::CreditCardReceive:
+        strOp = "CreditCardReceive";
+        break;
+      case analytics::OperationType::DepositRequest:
+        strOp = "DepositRequest";
+        break;
+      case analytics::OperationType::DebitCardRequest:
+        strOp = "DebitCardRequest";
+        break;
+      case analytics::OperationType::DebitCardReceive:
+        strOp = "DebitCardReceive";
+        break;
+      case analytics::OperationType::CurrencyExchange:
+        strOp = "CurrencyExchange";
+        break;
+      default:
+        strOp = "Unknown";
+        break;
+    }
+    std::fprintf(stdout, "{" F_TIMEONLY ", " F_STR "}", timeOnlyFormat(operation.time), strOp);
+  }
+  std::fprintf(stdout, " ]\n");
+}
+
+void StdoutEventLog::analyticsTransaction(const analytics::Transaction &transaction) {
+  std::fprintf(stdout, F_TIME " # " F_UID "\n", timeFormat(transaction.dateTime), transaction.uid);
+}
+
+void StdoutEventLog::analyticsTransactionAmount(const analytics::Transaction &transaction) {
+  std::fprintf(stdout, F_TIME " # " F_UID " # " F_MONEY "\n", timeFormat(transaction.dateTime), transaction.uid,
+               moneyFormat(transaction.amount));
+}
+
+void StdoutEventLog::analyticsregularClient(const FixedString &name, Integer visitCount) {
+  std::fprintf(stdout, F_STR " # " F_INT "\n", name.chars, visitCount);
+}
+
+void StdoutEventLog::analyticsrepeatedClient(const FixedString &name) { std::fprintf(stdout, F_STR "\n", name.chars); }

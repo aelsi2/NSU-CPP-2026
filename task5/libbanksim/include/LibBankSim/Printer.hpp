@@ -76,6 +76,12 @@ class StdoutEventLog : public EventLog {
 
   void clientDefaulted() override;
   void bankDefaulted() override;
+  
+  void analyticsClientActivity(Date date, const analytics::ClientActivity &clientActivity) override;
+  void analyticsTransaction(const analytics::Transaction &transaction) override;
+  void analyticsTransactionAmount(const analytics::Transaction &transaction) override;
+  void analyticsregularClient(const FixedString &name, Integer visitCount) override;
+  void analyticsrepeatedClient(const FixedString &name) override;
 
   static StdoutEventLog instance;
 };

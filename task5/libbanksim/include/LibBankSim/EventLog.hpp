@@ -2,6 +2,7 @@
 #define __LIBBANKSIM_EVENTLOG_HPP__
 
 #include "LibBankSim/AccountDatabase.hpp"
+#include "LibBankSim/Analytics.hpp"
 #include "LibBankSim/Data.hpp"
 #include "LibBankSim/Model.hpp"
 namespace bank {
@@ -68,6 +69,12 @@ class EventLog {
 
   virtual void clientDefaulted() = 0;
   virtual void bankDefaulted() = 0;
+  
+  virtual void analyticsClientActivity(Date date, const analytics::ClientActivity &clientActivity) = 0;
+  virtual void analyticsTransaction(const analytics::Transaction &transaction) = 0;
+  virtual void analyticsTransactionAmount(const analytics::Transaction &transaction) = 0;
+  virtual void analyticsregularClient(const FixedString &name, Integer visitCount) = 0;
+  virtual void analyticsrepeatedClient(const FixedString &name) = 0;
 };
 
 }  // namespace bank

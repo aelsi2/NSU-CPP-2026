@@ -4,6 +4,8 @@
 #include <optional>
 
 #include "LibBankSim/AccountDatabase.hpp"
+#include "LibBankSim/Analyst.hpp"
+#include "LibBankSim/Analytics.hpp"
 #include "LibBankSim/Data.hpp"
 #include "LibBankSim/EventLog.hpp"
 #include "LibBankSim/Events.hpp"
@@ -13,7 +15,13 @@ namespace bank {
 
 class Bank : public events::BankEventVisitor {
  public:
-  Bank(AccountDatabase &database, EventLog &eventLog) : eventLog(eventLog), database(database) {}
+  Bank(analytics::ClientActivitySet &activitySet, analytics::TransactionSet &transactionSet, AccountDatabase &database,
+       EventLog &eventLog)
+      : activitySet(activitySet),
+        transactionSet(transactionSet),
+        analyst(activitySet, transactionSet, database, eventLog),
+        eventLog(eventLog),
+        database(database) {}
 
   void addEmployees(const EmployeeInfo &info);
 
@@ -57,7 +65,6 @@ class Bank : public events::BankEventVisitor {
 
     void collectDailyStats(DateTime dateTime, EventLog &eventLog);
     void collectYearlyStats(DateTime dateTime, EventLog &eventLog);
-    
 
    private:
     void handlePhone(Bank &bank);
@@ -71,7 +78,7 @@ class Bank : public events::BankEventVisitor {
     Integer clientsServedToday;
     Integer clientsServedThisYear;
   };
-  
+
   void visit(events::StartOfDay &event) override;
   void visit(events::EndOfPeriod &event) override;
   void visit(events::TelephoneCall &event) override;
@@ -82,7 +89,15 @@ class Bank : public events::BankEventVisitor {
   void visit(events::InboundPayment &event) override;
   void visit(events::ClientAppointment &event) override;
 
+  void visit(events::ClientActivityReport &) override;
+  void visit(events::FindTransaction &) override;
+  void visit(events::LastTransactions &) override;
+  void visit(events::FindRegulars &) override;
+  void visit(events::FindRepeatedVisits &) override;
+
   void simulateUntil(DateTime dateTime);
+
+  void reportOperation(DateTime dateTime, Integer clientId, analytics::OperationType);
 
   DateTime current;
 
@@ -97,6 +112,10 @@ class Bank : public events::BankEventVisitor {
     Integer currencyExchanges;
     Integer vipClientManagers;
   } employeeCounts = {};
+
+  analytics::ClientActivitySet &activitySet;
+  analytics::TransactionSet &transactionSet;
+  analytics::Analyst analyst;
 
   EventLog &eventLog;
   AccountDatabase &database;

@@ -1,10 +1,27 @@
 #include "LibBankSim/Reader.hpp"
 
+#include "LibBankSim/Analytics.hpp"
 #include "LibBankSim/Events.hpp"
 #include "LibBankSim/Model.hpp"
+
 using namespace bank;
 
 namespace {
+
+analytics::TransactionCriterion parseCriterion(const FixedString &string) {
+  static const FixedString GREATER = "GREATER";
+  static const FixedString LESS = "LESS";
+  static const FixedString EQUAL = "EQUAL";
+
+  if (string == GREATER) {
+    return analytics::TransactionCriterion::AmountGreater;
+  } else if (string == LESS) {
+    return analytics::TransactionCriterion::AmountLess;
+  } else if (string == EQUAL) {
+    return analytics::TransactionCriterion::AmountEquals;
+  }
+  assert(false && "Invalid criterion");
+}
 
 Currency parseCurrency(const FixedString &string) {
   static const FixedString RUB = "RUB";
@@ -385,6 +402,21 @@ void StdinReader::readEvents() {
       continue;
     }
     if (parsePersonalAppeal()) {
+      continue;
+    }
+    if (parseClientActivityReport()) {
+      continue;
+    }
+    if (parseFindTransaction()) {
+      continue;
+    }
+    if (parseLastTransactions()) {
+      continue;
+    }
+    if (parseFindRegulars()) {
+      continue;
+    }
+    if (parseFindRepeatedVisits()) {
       continue;
     }
   }
@@ -850,6 +882,84 @@ bool StdinReader::parseCurrencyExchange(events::ClientAppointment &appeal) {
 
     auto service = std::make_shared<events::CurrencyExchange>(amount, currencyFrom, currencyTo);
     appeal.services.push_back(std::move(service));
+    return true;
+  }
+  return false;
+}
+
+bool StdinReader::parseClientActivityReport() {
+  int n = 0;
+  unsigned int date, hour, minute;
+  Integer clientId;
+  Date start, end;
+  if (std::sscanf(lineBuffer, F_TIME " # Client Activity Report " F_UID " # " F_DATE " # " F_DATE "%n", &date, &hour,
+                  &minute, &clientId, &start, &end, &n) &&
+      lineBuffer[n] == '\n') {
+    DateTime dateTime = DateTime::at(date, hour, minute);
+    events::ClientActivityReport event(dateTime, clientId, start, end);
+    event.accept(bank);
+    return true;
+  }
+  return false;
+}
+
+bool StdinReader::parseFindTransaction() {
+  int n = 0;
+  unsigned int date, hour, minute;
+  FixedString criterionName;
+  unsigned long long amountInt;
+  unsigned int amountFrac;
+  if (std::sscanf(lineBuffer, F_TIME " # Find Transaction # " F_NAME " # " F_MONEY "%n", &date, &hour, &minute,
+                  criterionName.chars, &amountInt, &amountFrac, &n) &&
+      lineBuffer[n] == '\n') {
+    criterionName.trimTrailingWhitespace();
+    DateTime dateTime = DateTime::at(date, hour, minute);
+    analytics::TransactionCriterion criterion = parseCriterion(criterionName);
+    Money amount = makeMoney(amountInt, amountFrac);
+    events::FindTransaction event(dateTime, criterion, amount);
+    event.accept(bank);
+    return true;
+  }
+  return false;
+}
+
+bool StdinReader::parseLastTransactions() {
+  int n = 0;
+  unsigned int date, hour, minute;
+  if (std::sscanf(lineBuffer, F_TIME " # Last Transactions%n", &date, &hour, &minute, &n) && lineBuffer[n] == '\n') {
+    DateTime dateTime = DateTime::at(date, hour, minute);
+    events::LastTransactions event(dateTime);
+    event.accept(bank);
+    return true;
+  }
+  return false;
+}
+
+bool StdinReader::parseFindRegulars() {
+  int n = 0;
+  unsigned int date, hour, minute;
+  Date start, end;
+  if (std::sscanf(lineBuffer, F_TIME " # Find Regulars # " F_DATE " # " F_DATE "%n", &date, &hour, &minute, &start,
+                  &end, &n) &&
+      lineBuffer[n] == '\n') {
+    DateTime dateTime = DateTime::at(date, hour, minute);
+    events::FindRegulars event(dateTime, start, end);
+    event.accept(bank);
+    return true;
+  }
+  return false;
+}
+
+bool StdinReader::parseFindRepeatedVisits() {
+  int n = 0;
+  unsigned int date, hour, minute;
+  Date dateA, dateB;
+  if (std::sscanf(lineBuffer, F_TIME " # Find Repeated Visits # " F_DATE " # " F_DATE "%n", &date, &hour, &minute,
+                  &dateA, &dateB, &n) &&
+      lineBuffer[n] == '\n') {
+    DateTime dateTime = DateTime::at(date, hour, minute);
+    events::FindRepeatedVisits event(dateTime, dateA, dateB);
+    event.accept(bank);
     return true;
   }
   return false;
